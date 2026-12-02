@@ -421,7 +421,7 @@ object ScheduleWidgets {
         views.setTextColor(headerId, palette.primary)
         if (totalUpcoming > 0) {
             views.setViewVisibility(countId, View.VISIBLE)
-            views.setTextViewText(countId, "共 ${totalUpcoming} 场")
+            views.setTextViewText(countId, "${totalUpcoming} 项")
             views.setTextColor(countId, palette.secondary)
         } else {
             views.setViewVisibility(countId, View.GONE)
@@ -443,7 +443,10 @@ object ScheduleWidgets {
             val chipDrawable = cachedIdentifier(context, if (hero.isUrgent) "bg_widget_glass_urgent_chip" else "bg_widget_glass_chip", "drawable")
             if (chipDrawable != 0) views.setInt(heroBadgeId, "setBackgroundResource", chipDrawable)
             views.setTextColor(heroBadgeId, if (hero.isUrgent) 0xFFDC2626.toInt() else palette.accent)
-            views.setTextViewText(heroMetaId, "${hero.dateTimeText} · ${hero.locationText}")
+            views.setTextViewText(
+                heroMetaId,
+                listOf(hero.dateTimeText, hero.locationText).filter { it.isNotBlank() }.joinToString(" "),
+            )
             views.setTextColor(heroMetaId, palette.secondary)
 
             val secondary = listOf(

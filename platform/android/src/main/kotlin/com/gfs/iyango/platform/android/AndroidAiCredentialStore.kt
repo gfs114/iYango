@@ -7,9 +7,12 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.gfs.iyango.core.domain.AiApiProtocol
 import com.gfs.iyango.core.domain.AiConfigStorePort
+import com.gfs.iyango.core.domain.AiDataSharingConfig
 import com.gfs.iyango.core.domain.AiProfilesSnapshot
 import com.gfs.iyango.core.domain.AiProviderConfig
 import com.gfs.iyango.core.domain.AiProviderProfile
+import com.gfs.iyango.core.domain.AiReasoningEffort
+import com.gfs.iyango.core.domain.DeepSeekTtsVoice
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.KeyStore
 import java.util.UUID
@@ -252,6 +255,21 @@ class AndroidAiCredentialStore internal constructor(
                 val protocol = AiApiProtocol.fromStorage(obj.optString("protocol"))
                 val baseUrl = obj.optString("baseUrl").trim().ifEmpty { AiProviderConfig.DEFAULT_BASE_URL }
                 val model = obj.optString("model").trim().ifEmpty { AiProviderConfig.DEFAULT_MODEL }
+                val thinkingEnabled = obj.optBoolean("thinkingEnabled", true)
+                val reasoningEffort = AiReasoningEffort.fromStorage(obj.optString("reasoningEffort"))
+                val webSearchEnabled = obj.optBoolean("webSearchEnabled", true)
+                val ttsVoice = obj.optString("ttsVoice").trim().ifEmpty { DeepSeekTtsVoice.STELLA.voiceId }
+                val safetyCheckEnabled = obj.optBoolean("safetyCheckEnabled", false)
+                val speechApiEnabled = obj.optBoolean("speechApiEnabled", false)
+                val asrModel = obj.optString("asrModel").trim()
+                val ttsModel = obj.optString("ttsModel").trim()
+                val openAiVoice = obj.optString("openAiVoice").trim().ifEmpty { "alloy" }
+                val dataSharing = AiDataSharingConfig(
+                    shareSchedule = obj.optBoolean("shareSchedule", true),
+                    shareGrades = obj.optBoolean("shareGrades", true),
+                    shareExams = obj.optBoolean("shareExams", true),
+                    shareClassroom = obj.optBoolean("shareClassroom", true),
+                )
                 val enc = prefs.getString(profileApiKeyPref(id), null)
                     ?: if (id == AiProviderProfile.DEFAULT_ID) prefs.getString(KEY_API_KEY_ENC, null) else null
                 add(
@@ -263,6 +281,16 @@ class AndroidAiCredentialStore internal constructor(
                             model = model,
                             apiKey = decryptStoredKey(enc),
                             protocol = protocol,
+                            thinkingEnabled = thinkingEnabled,
+                            reasoningEffort = reasoningEffort,
+                            webSearchEnabled = webSearchEnabled,
+                            ttsVoice = ttsVoice,
+                            safetyCheckEnabled = safetyCheckEnabled,
+                            speechApiEnabled = speechApiEnabled,
+                            asrModel = asrModel,
+                            ttsModel = ttsModel,
+                            openAiVoice = openAiVoice,
+                            dataSharing = dataSharing,
                         ),
                     ),
                 )
@@ -273,13 +301,27 @@ class AndroidAiCredentialStore internal constructor(
     private fun encodeProfilesMeta(profiles: List<AiProviderProfile>): String {
         val array = JSONArray()
         profiles.forEach { profile ->
+            val c = profile.config
             array.put(
                 JSONObject().apply {
                     put("id", profile.id)
                     put("name", profile.name)
-                    put("protocol", profile.config.protocol.name)
-                    put("baseUrl", profile.config.baseUrl)
-                    put("model", profile.config.model)
+                    put("protocol", c.protocol.name)
+                    put("baseUrl", c.baseUrl)
+                    put("model", c.model)
+                    put("thinkingEnabled", c.thinkingEnabled)
+                    put("reasoningEffort", c.reasoningEffort.name)
+                    put("webSearchEnabled", c.webSearchEnabled)
+                    put("ttsVoice", c.ttsVoice)
+                    put("safetyCheckEnabled", c.safetyCheckEnabled)
+                    put("speechApiEnabled", c.speechApiEnabled)
+                    put("asrModel", c.asrModel)
+                    put("ttsModel", c.ttsModel)
+                    put("openAiVoice", c.openAiVoice)
+                    put("shareSchedule", c.dataSharing.shareSchedule)
+                    put("shareGrades", c.dataSharing.shareGrades)
+                    put("shareExams", c.dataSharing.shareExams)
+                    put("shareClassroom", c.dataSharing.shareClassroom)
                 },
             )
         }
@@ -291,6 +333,16 @@ class AndroidAiCredentialStore internal constructor(
         model = config.model.trim().ifEmpty { AiProviderConfig.DEFAULT_MODEL },
         apiKey = config.apiKey.trim(),
         protocol = config.protocol,
+        thinkingEnabled = config.thinkingEnabled,
+        reasoningEffort = config.reasoningEffort,
+        webSearchEnabled = config.webSearchEnabled,
+        ttsVoice = config.ttsVoice.trim().ifEmpty { DeepSeekTtsVoice.STELLA.voiceId },
+        safetyCheckEnabled = config.safetyCheckEnabled,
+        speechApiEnabled = config.speechApiEnabled,
+        asrModel = config.asrModel.trim(),
+        ttsModel = config.ttsModel.trim(),
+        openAiVoice = config.openAiVoice.trim().ifEmpty { "alloy" },
+        dataSharing = config.dataSharing,
     )
 
     private fun decryptStoredKey(encoded: String?): String =

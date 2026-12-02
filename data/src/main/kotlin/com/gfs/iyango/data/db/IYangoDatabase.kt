@@ -7,8 +7,8 @@ import androidx.room.TypeConverters
 /**
  * 应用主数据库（Room）。
  *
- * - version = 8，`exportSchema = true`：schema JSON 由 KSP 导出到 `data/schemas/`；
- *   迁移路径（v1→v8）见 [IYangoDatabaseMigrations]；
+ * - version = 9，`exportSchema = true`：schema JSON 由 KSP 导出到 `data/schemas/`；
+ *   迁移路径（v1→v9）见 [IYangoDatabaseMigrations]；
  * - v2：course 表唯一索引 `index_course_override`（timetableId+overrideOfId+
  *   overrideWeek），非调整行以 NULL 落库获得"部分唯一"语义；
  * - v3：教务连接、考试、成绩快照/记录、同步批次/变化、学校快照、临时调整、
@@ -20,6 +20,7 @@ import androidx.room.TypeConverters
  *   glassOpacityPercent 平滑推导 showBg/bgColor；
  * - v7：成绩快照与记录扩展完整性及原始属性列，新增学分目标、分类配额与人工消歧规则表；
  * - v8：新增 AI 助理会话表 `ai_chat_session` 与消息表 `ai_chat_message`（外键级联删除）；
+ * - v9：`ai_chat_message` 新增思维链回传、引用来源与 `latestReminder` 列；
  * - 转换器：[Converters]（LocalDate、List<Int>）。
  */
 @Database(
@@ -47,7 +48,7 @@ import androidx.room.TypeConverters
         AiChatSessionEntity::class,
         AiChatMessageEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -96,6 +97,6 @@ abstract class IYangoDatabase : RoomDatabase() {
         const val NAME = "iyango.db"
 
         /** 当前 schema 版本。 */
-        const val VERSION = 8
+        const val VERSION = 9
     }
 }

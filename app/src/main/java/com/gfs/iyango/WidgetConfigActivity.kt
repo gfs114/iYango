@@ -797,8 +797,8 @@ private fun StylePreviewCard(config: WidgetConfig, occurrences: List<CourseOccur
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("考试倒计时", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primaryTextColor)
-                                Text("共 2 场", fontSize = 10.sp, color = secondaryTextColor)
+                                Text("倒计时", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = primaryTextColor)
+                                Text("2 项", fontSize = 10.sp, color = secondaryTextColor)
                             }
                             Column(
                                 modifier = Modifier

@@ -5,12 +5,81 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.gfs.iyango.core.domain.AiFileAttachment
 import com.gfs.iyango.core.domain.AiImagePayload
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 private const val MAX_AI_IMAGE_DIMENSION_PX = 1600
 private const val MAX_AI_IMAGE_BYTES = 4 * 1024 * 1024
 private const val MAX_AI_RAW_URI_BYTES = 24 * 1024 * 1024
+private const val MAX_AI_FILE_BYTES = 20 * 1024 * 1024
+
+private val SUPPORTED_FILE_EXTENSIONS = setOf(
+    "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
+    "txt", "md", "csv", "json", "epub", "mobi",
+)
+
+internal fun decodeSelectedAiFiles(
+    context: Context,
+    uris: List<Uri>,
+    maxFiles: Int = 3,
+): Pair<List<AiFileAttachment>, Int> {
+    val result = mutableListOf<AiFileAttachment>()
+    var skipped = 0
+    for (uri in uris.take(maxFiles)) {
+        val file = readAiFileAttachment(context, uri)
+        if (file != null) {
+            result += file
+        } else {
+            skipped++
+        }
+    }
+    return result to skipped
+}
+
+private fun readAiFileAttachment(context: Context, uri: Uri): AiFileAttachment? = runCatching {
+    val resolver = context.contentResolver
+    val name = queryAiImageDisplayName(context, uri).ifBlank { "document.txt" }
+    val mime = resolver.getType(uri).orEmpty().ifBlank { guessMimeType(name) }
+    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val supported = ext in SUPPORTED_FILE_EXTENSIONS || mime.startsWith("text/") || mime == "application/pdf"
+    if (!supported) return@runCatching null
+
+    val bytes = resolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            if (out.size() + read > MAX_AI_FILE_BYTES) return@runCatching null
+            out.write(buf, 0, read)
+        }
+        out.toByteArray()
+    } ?: return@runCatching null
+
+    if (bytes.isEmpty()) return@runCatching null
+    AiFileAttachment(
+        localName = name,
+        mimeType = mime,
+        bytes = bytes,
+        sizeBytes = bytes.size.toLong(),
+    )
+}.getOrNull()
+
+private fun guessMimeType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+    "pdf" -> "application/pdf"
+    "doc" -> "application/msword"
+    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "ppt" -> "application/vnd.ms-powerpoint"
+    "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    "xls" -> "application/vnd.ms-excel"
+    "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    "csv" -> "text/csv"
+    "json" -> "application/json"
+    "md" -> "text/markdown"
+    else -> "text/plain"
+}
 
 internal fun decodeSelectedAiImages(
     context: Context,

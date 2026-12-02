@@ -310,6 +310,7 @@ private fun SecondaryRouteContent(
                 route.id == "aiassistant" -> AiAssistantScreen(
                     onBack = onBack,
                     onOpenAiConfig = { openRoute("aiconfig") },
+                    onOpenRoute = openRoute,
                 )
                 route.id == "scheduleexport" -> ScheduleExportScreen(onBack = onBack)
                 route.id == "semestersummary" -> com.gfs.iyango.feature.main.summary.SemesterSummaryScreen(

@@ -5,49 +5,92 @@ import com.gfs.iyango.core.domain.AiChatMessage
 import com.gfs.iyango.core.domain.AiChatPort
 import com.gfs.iyango.core.domain.AiChatRole
 import com.gfs.iyango.core.domain.AiChatTurnResult
+import com.gfs.iyango.core.domain.AiExtendedApiPort
+import com.gfs.iyango.core.domain.AiFileAttachment
 import com.gfs.iyango.core.domain.AiImagePayload
+import com.gfs.iyango.core.domain.AiProviderCapabilities
 import com.gfs.iyango.core.domain.AiProviderConfig
+import com.gfs.iyango.core.domain.AiSourceCitation
+import com.gfs.iyango.core.domain.AiTokenUsage
 import com.gfs.iyango.core.domain.AiToolCall
 import com.gfs.iyango.core.domain.AiToolDefinition
+import com.gfs.iyango.core.domain.AiTurnRequestOptions
+import com.gfs.iyango.core.domain.AiUsageStorePort
+import com.gfs.iyango.core.domain.AppSettingsPort
+import com.gfs.iyango.core.domain.AssistantActionExecutionResult
 import com.gfs.iyango.core.domain.AssistantActionStatus
 import com.gfs.iyango.core.domain.AssistantPendingAction
 import com.gfs.iyango.core.domain.AssistantToolTrace
 import com.gfs.iyango.core.domain.AssistantTurnOutput
+import com.gfs.iyango.core.domain.AssistantUndoSnapshot
 import com.gfs.iyango.core.domain.AssistantWritePayload
+import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
+import com.gfs.iyango.core.domain.BuildingTransferDetector
+import com.gfs.iyango.core.domain.BuiltInHolidayData
+import com.gfs.iyango.core.domain.CalendarClearResult
+import com.gfs.iyango.core.domain.CalendarCoordinatorPort
+import com.gfs.iyango.core.domain.CalendarEventPlan
+import com.gfs.iyango.core.domain.CalendarPlatformPort
+import com.gfs.iyango.core.domain.CalendarSyncStatus
+import com.gfs.iyango.core.domain.CalendarWriteResult
 import com.gfs.iyango.core.domain.CampusAiAssistantPort
 import com.gfs.iyango.core.domain.CancelOccurrence
 import com.gfs.iyango.core.domain.ClassroomQuickFilter
 import com.gfs.iyango.core.domain.ClassroomQuickFilterEngine
 import com.gfs.iyango.core.domain.ClassroomRepositoryPort
+import com.gfs.iyango.core.domain.ConflictDetector
+import com.gfs.iyango.core.domain.CourseOccurrence
+import com.gfs.iyango.core.domain.CourseReminderPlanner
 import com.gfs.iyango.core.domain.CourseRules
 import com.gfs.iyango.core.domain.CreditProgressCalculator
 import com.gfs.iyango.core.domain.CreditProgressPort
+import com.gfs.iyango.core.domain.EffectiveScheduleDay
 import com.gfs.iyango.core.domain.EffectiveSchedulePort
 import com.gfs.iyango.core.domain.ExamRepositoryPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.GradeStatisticsCalculator
+import com.gfs.iyango.core.domain.HolidayRepositoryPort
 import com.gfs.iyango.core.domain.MoveOccurrence
+import com.gfs.iyango.core.domain.NoopAiExtendedApiPort
+import com.gfs.iyango.core.domain.NoopAiUsageStorePort
+import com.gfs.iyango.core.domain.NoopAutoSilentCoordinator
 import com.gfs.iyango.core.domain.NoopCreditProgressPort
+import com.gfs.iyango.core.domain.NoopHolidayRepository
+import com.gfs.iyango.core.domain.PartnerScheduleCalculator
+import com.gfs.iyango.core.domain.RefreshCoordinatorPort
+import com.gfs.iyango.core.domain.RefreshOutcome
+import com.gfs.iyango.core.domain.RefreshResource
+import com.gfs.iyango.core.domain.RefreshState
+import com.gfs.iyango.core.domain.RefreshTaskState
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.ScheduleDataPort
 import com.gfs.iyango.core.domain.SchoolAuthPort
+import com.gfs.iyango.core.domain.SemesterSummaryCalculator
+import com.gfs.iyango.core.domain.SystemCalendar
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.model.AdjustmentType
+import com.gfs.iyango.core.model.AppPreferences
+import com.gfs.iyango.core.model.AutoSilentMode
+import com.gfs.iyango.core.model.CalendarSettings
 import com.gfs.iyango.core.model.ClassroomCellState
 import com.gfs.iyango.core.model.ClassroomQuery
 import com.gfs.iyango.core.model.Course
 import com.gfs.iyango.core.model.CourseValidator
+import com.gfs.iyango.core.model.DisplaySettingsBundle
 import com.gfs.iyango.core.model.Exam
 import com.gfs.iyango.core.model.ExamSource
 import com.gfs.iyango.core.model.ExamStatus
 import com.gfs.iyango.core.model.ExamValidator
 import com.gfs.iyango.core.model.GradeRecord
+import com.gfs.iyango.core.model.ReminderSettings
+import com.gfs.iyango.core.model.ScheduleDisplaySettings
 import com.gfs.iyango.core.model.SchoolConnection
 import com.gfs.iyango.core.model.SchoolConnectionStatus
 import com.gfs.iyango.core.model.WeekType
 import com.gfs.iyango.core.model.formatCreditBigDecimal
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -55,10 +98,13 @@ import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -74,9 +120,8 @@ import kotlinx.serialization.json.putJsonObject
 /**
  * 本地 Tool-Calling 校园 AI 助理实现。
  *
- * - 只读工具（查课表、搜课程、查成绩/算均绩、GPA 模拟、查考试、查空教室）自动执行；
- * - 写入工具（加课、单次调课/停课、加考试）仅生成 [AssistantPendingAction] 确认卡片，
- *   绝不在模型响应过程中静默修改本地数据库。
+ * - 只读工具自动执行，受对应数据外发开关保护；
+ * - 写入工具仅生成 [AssistantPendingAction] 确认卡片，确认后写入并记录可撤销快照。
  */
 @Singleton
 class DefaultCampusAiAssistant @Inject constructor(
@@ -92,6 +137,14 @@ class DefaultCampusAiAssistant @Inject constructor(
     private val reminderCoordinator: ReminderCoordinatorPort,
     private val clock: Clock,
     private val creditProgress: CreditProgressPort,
+    private val refreshCoordinator: RefreshCoordinatorPort,
+    private val holidayRepository: HolidayRepositoryPort,
+    private val appSettings: AppSettingsPort,
+    private val calendarCoordinator: CalendarCoordinatorPort,
+    private val calendarPlatform: CalendarPlatformPort,
+    private val extendedApi: AiExtendedApiPort,
+    private val usageStore: AiUsageStorePort,
+    private val autoSilentCoordinator: AutoSilentCoordinatorPort,
 ) : CampusAiAssistantPort {
 
     internal constructor(
@@ -106,6 +159,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         classroomRepository: ClassroomRepositoryPort,
         reminderCoordinator: ReminderCoordinatorPort,
         clock: Clock,
+        creditProgress: CreditProgressPort = NoopCreditProgressPort,
     ) : this(
         aiChat = aiChat,
         effectiveSchedule = effectiveSchedule,
@@ -118,7 +172,58 @@ class DefaultCampusAiAssistant @Inject constructor(
         classroomRepository = classroomRepository,
         reminderCoordinator = reminderCoordinator,
         clock = clock,
-        creditProgress = NoopCreditProgressPort,
+        creditProgress = creditProgress,
+        refreshCoordinator = NoopRefreshCoordinator,
+        holidayRepository = NoopHolidayRepository,
+        appSettings = NoopAppSettingsPort,
+        calendarCoordinator = NoopCalendarCoordinator,
+        calendarPlatform = NoopCalendarPlatform,
+        extendedApi = NoopAiExtendedApiPort,
+        usageStore = NoopAiUsageStorePort,
+        autoSilentCoordinator = NoopAutoSilentCoordinator,
+    )
+
+    internal constructor(
+        aiChat: AiChatPort,
+        effectiveSchedule: EffectiveSchedulePort,
+        timetableRepository: TimetableRepositoryPort,
+        scheduleData: ScheduleDataPort,
+        adjustmentRepository: AdjustmentRepositoryPort,
+        schoolAuth: SchoolAuthPort,
+        gradeRepository: GradeRepositoryPort,
+        examRepository: ExamRepositoryPort,
+        classroomRepository: ClassroomRepositoryPort,
+        reminderCoordinator: ReminderCoordinatorPort,
+        clock: Clock,
+        creditProgress: CreditProgressPort,
+        refreshCoordinator: RefreshCoordinatorPort,
+        holidayRepository: HolidayRepositoryPort,
+        appSettings: AppSettingsPort,
+        calendarCoordinator: CalendarCoordinatorPort,
+        calendarPlatform: CalendarPlatformPort,
+        extendedApi: AiExtendedApiPort,
+        usageStore: AiUsageStorePort,
+    ) : this(
+        aiChat = aiChat,
+        effectiveSchedule = effectiveSchedule,
+        timetableRepository = timetableRepository,
+        scheduleData = scheduleData,
+        adjustmentRepository = adjustmentRepository,
+        schoolAuth = schoolAuth,
+        gradeRepository = gradeRepository,
+        examRepository = examRepository,
+        classroomRepository = classroomRepository,
+        reminderCoordinator = reminderCoordinator,
+        clock = clock,
+        creditProgress = creditProgress,
+        refreshCoordinator = refreshCoordinator,
+        holidayRepository = holidayRepository,
+        appSettings = appSettings,
+        calendarCoordinator = calendarCoordinator,
+        calendarPlatform = calendarPlatform,
+        extendedApi = extendedApi,
+        usageStore = usageStore,
+        autoSilentCoordinator = NoopAutoSilentCoordinator,
     )
 
     override suspend fun sendMessage(
@@ -126,13 +231,17 @@ class DefaultCampusAiAssistant @Inject constructor(
         history: List<AiChatMessage>,
         userText: String,
         onToolProgress: (String) -> Unit,
-    ): AssistantTurnOutput = sendMessageStream(
+    ): AssistantTurnOutput = sendMessageStreamEx(
         config = config,
+        profileId = "",
         history = history,
         userText = userText,
         images = emptyList(),
+        files = emptyList(),
+        requestTitle = false,
         onToolProgress = onToolProgress,
         onTextDelta = {},
+        onReasoningDelta = {},
     )
 
     override suspend fun sendMessageStream(
@@ -142,55 +251,198 @@ class DefaultCampusAiAssistant @Inject constructor(
         images: List<AiImagePayload>,
         onToolProgress: (String) -> Unit,
         onTextDelta: (String) -> Unit,
+    ): AssistantTurnOutput = sendMessageStreamEx(
+        config = config,
+        profileId = "",
+        history = history,
+        userText = userText,
+        images = images,
+        files = emptyList(),
+        requestTitle = false,
+        onToolProgress = onToolProgress,
+        onTextDelta = onTextDelta,
+        onReasoningDelta = {},
+    )
+
+    override suspend fun sendMessageStreamEx(
+        config: AiProviderConfig,
+        profileId: String,
+        history: List<AiChatMessage>,
+        userText: String,
+        images: List<AiImagePayload>,
+        files: List<AiFileAttachment>,
+        requestTitle: Boolean,
+        onToolProgress: (String) -> Unit,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
     ): AssistantTurnOutput {
         val cleanUserText = userText.trim().ifEmpty {
-            if (images.isNotEmpty()) "请识别图片内容并协助处理。" else ""
+            when {
+                images.isNotEmpty() -> "请识别图片内容并协助处理。"
+                files.isNotEmpty() -> "请解析附件文档内容并协助处理。"
+                else -> ""
+            }
         }
-        if (cleanUserText.isEmpty() && images.isEmpty()) {
+        if (cleanUserText.isEmpty() && images.isEmpty() && files.isEmpty()) {
             return AssistantTurnOutput(replyText = "", errorMessage = "请输入问题或指令")
         }
         if (!config.isConfigured) {
             return AssistantTurnOutput(replyText = "", errorMessage = "请先配置 AI 接口与 API Key")
         }
 
-        val systemPrompt = buildSystemPrompt()
+        val capabilities = AiProviderCapabilities.from(config)
+        val uploadedFiles = if (files.isNotEmpty()) {
+            if (!capabilities.supportsFilesApi) {
+                return AssistantTurnOutput(
+                    replyText = "",
+                    errorMessage = "当前接口暂不支持文件附件，请切换到 DeepSeek 接口",
+                )
+            }
+            onToolProgress("上传文件")
+            val uploaded = mutableListOf<AiFileAttachment>()
+            for (file in files) {
+                if (file.uploadedFileId.isNotBlank()) {
+                    uploaded += file
+                } else {
+                    val purpose = resolveDeepSeekFilePurpose(file.localName)
+                    val res = extendedApi.uploadDeepSeekFile(
+                        apiKey = config.apiKey.trim(),
+                        fileName = file.localName,
+                        mimeType = file.mimeType,
+                        bytes = file.bytes,
+                        purpose = purpose,
+                        expiresSeconds = 3600,
+                    )
+                    val fileId = res.getOrElse { err ->
+                        return AssistantTurnOutput(
+                            replyText = "",
+                            errorMessage = err.message ?: "上传文件失败",
+                        )
+                    }
+                    uploaded += file.copy(uploadedFileId = fileId)
+                }
+            }
+            uploaded
+        } else {
+            emptyList()
+        }
+
+        val today = LocalDate.now(clock)
+        val nowTime = LocalTime.now(clock).format(TIME_FORMATTER)
+        val currentTable = runCatching { timetableRepository.observeCurrent().first() }.getOrNull()
+        val semester = currentTable?.let {
+            runCatching { scheduleData.observeSemester(it.id).first() }.getOrNull()
+        }
+        val currentWeek = CourseRules.weekOfDate(semester, today)
+        val weekLabel = if (currentWeek > 0) "第${currentWeek}周" else "非教学周"
+        val fullWeekday = fullWeekdayLabel(today.dayOfWeek.value)
+
+        val systemPrompt = buildSystemPrompt(currentTable?.name)
+        val latestReminderValue = if (capabilities.supportsLatestReminder) {
+            "$today,$fullWeekday,,App,中文"
+        } else {
+            ""
+        }
+        val outgoingUserContent = if (capabilities.supportsLatestReminder) {
+            "[时间 $nowTime $weekLabel]\n$cleanUserText"
+        } else {
+            "[日期 $today $fullWeekday $nowTime $weekLabel]\n$cleanUserText"
+        }
+
         val workingMessages = (
             history + AiChatMessage(
                 role = AiChatRole.USER,
-                content = cleanUserText,
+                content = outgoingUserContent,
                 images = images,
+                latestReminder = latestReminderValue,
+                files = uploadedFiles,
             )
         ).toMutableList()
+
         val traces = mutableListOf<AssistantToolTrace>()
         val pendingActions = mutableListOf<AssistantPendingAction>()
+        val reasoningParts = mutableListOf<String>()
+        var lastSignature = ""
+        var generatedTitle = ""
+        val mergedSources = linkedMapOf<String, AiSourceCitation>()
+        var accumulatedUsage = AiTokenUsage()
+        var hasUsage = false
+
+        suspend fun finishTurnAndRecordUsage(
+            replyText: String,
+            hitLimit: Boolean = false,
+            errorMessage: String? = null,
+        ): AssistantTurnOutput {
+            if (hasUsage && profileId.isNotBlank()) {
+                runCatching { usageStore.recordUsage(profileId, accumulatedUsage) }
+            }
+            val normalizedText = stripForbiddenBullets(replyText)
+            val finalText = if (hitLimit && normalizedText.isNotEmpty()) {
+                "$normalizedText\n\n（已达到单轮工具调用上限）"
+            } else if (hitLimit) {
+                "已达到单轮工具调用上限"
+            } else {
+                normalizedText
+            }
+            return AssistantTurnOutput(
+                replyText = finalText,
+                toolTraces = traces,
+                pendingActions = pendingActions,
+                errorMessage = errorMessage,
+                reasoning = reasoningParts.joinToString("\n\n").trim(),
+                reasoningSignature = lastSignature,
+                generatedTitle = generatedTitle,
+                sources = mergedSources.values.toList(),
+                usage = if (hasUsage) accumulatedUsage else null,
+                hitToolRoundLimit = hitLimit,
+            )
+        }
 
         for (round in 0 until MAX_TOOL_ROUNDS) {
-            when (val turn = aiChat.streamTurn(config, systemPrompt, workingMessages, TOOL_DEFINITIONS, onTextDelta)) {
+            val options = AiTurnRequestOptions(
+                requestTitle = requestTitle && round == 0 && capabilities.supportsTitle,
+                enableWebSearch = true,
+            )
+            when (
+                val turn = aiChat.streamTurn(
+                    config = config,
+                    systemPrompt = systemPrompt,
+                    messages = workingMessages,
+                    tools = TOOL_DEFINITIONS,
+                    options = options,
+                    onTextDelta = onTextDelta,
+                    onReasoningDelta = onReasoningDelta,
+                    onServerToolProgress = onToolProgress,
+                )
+            ) {
                 is AiChatTurnResult.Failed -> {
-                    return AssistantTurnOutput(
-                        replyText = "",
-                        toolTraces = traces,
-                        pendingActions = pendingActions,
-                        errorMessage = turn.message,
-                    )
+                    return finishTurnAndRecordUsage(replyText = "", errorMessage = turn.message)
                 }
                 is AiChatTurnResult.Reply -> {
-                    if (turn.toolCalls.isEmpty()) {
-                        return AssistantTurnOutput(
-                            replyText = stripForbiddenBullets(turn.text),
-                            toolTraces = traces,
-                            pendingActions = pendingActions,
-                        )
+                    if (turn.reasoning.isNotBlank()) reasoningParts += turn.reasoning
+                    if (turn.reasoningSignature.isNotBlank()) lastSignature = turn.reasoningSignature
+                    if (generatedTitle.isBlank() && turn.title.isNotBlank()) generatedTitle = turn.title
+                    turn.sources.forEach { mergedSources.putIfAbsent(it.url, it) }
+                    turn.usage?.let {
+                        accumulatedUsage += it
+                        hasUsage = true
                     }
+
+                    if (turn.toolCalls.isEmpty()) {
+                        return finishTurnAndRecordUsage(replyText = turn.text)
+                    }
+
                     workingMessages += AiChatMessage(
                         role = AiChatRole.ASSISTANT,
                         content = turn.text,
                         toolCalls = turn.toolCalls,
+                        reasoning = turn.reasoning,
+                        reasoningSignature = turn.reasoningSignature,
                     )
                     for (call in turn.toolCalls) {
                         val label = toolProgressLabel(call.name)
                         onToolProgress(label)
-                        val execution = runCatching { executeToolCall(call, pendingActions) }
+                        val execution = runCatching { executeToolCall(call, config, pendingActions) }
                         val resultJson = execution.getOrElse { error ->
                             buildJsonObject {
                                 put("error", error.message ?: "工具执行失败")
@@ -213,33 +465,180 @@ class DefaultCampusAiAssistant @Inject constructor(
             }
         }
 
-        return when (val finalTurn = aiChat.streamTurn(config, systemPrompt, workingMessages, tools = emptyList(), onTextDelta)) {
-            is AiChatTurnResult.Reply -> AssistantTurnOutput(
-                replyText = stripForbiddenBullets(finalTurn.text),
-                toolTraces = traces,
-                pendingActions = pendingActions,
-            )
-            is AiChatTurnResult.Failed -> AssistantTurnOutput(
-                replyText = "",
-                toolTraces = traces,
-                pendingActions = pendingActions,
-                errorMessage = finalTurn.message,
-            )
+        val finalTurn = aiChat.streamTurn(
+            config = config,
+            systemPrompt = systemPrompt,
+            messages = workingMessages,
+            tools = emptyList(),
+            options = AiTurnRequestOptions(requestTitle = false, enableWebSearch = false),
+            onTextDelta = onTextDelta,
+            onReasoningDelta = onReasoningDelta,
+            onServerToolProgress = onToolProgress,
+        )
+        return when (finalTurn) {
+            is AiChatTurnResult.Reply -> {
+                if (finalTurn.reasoning.isNotBlank()) reasoningParts += finalTurn.reasoning
+                if (finalTurn.reasoningSignature.isNotBlank()) lastSignature = finalTurn.reasoningSignature
+                if (generatedTitle.isBlank() && finalTurn.title.isNotBlank()) generatedTitle = finalTurn.title
+                finalTurn.sources.forEach { mergedSources.putIfAbsent(it.url, it) }
+                finalTurn.usage?.let {
+                    accumulatedUsage += it
+                    hasUsage = true
+                }
+                finishTurnAndRecordUsage(replyText = finalTurn.text, hitLimit = true)
+            }
+            is AiChatTurnResult.Failed -> {
+                finishTurnAndRecordUsage(replyText = "", errorMessage = finalTurn.message)
+            }
         }
     }
 
     override suspend fun executePendingAction(action: AssistantPendingAction): Result<String> =
-        when (val payload = action.payload) {
-            is AssistantWritePayload.AddCourse -> executeAddCourse(payload)
-            is AssistantWritePayload.EditCourse -> executeEditCourse(payload)
-            is AssistantWritePayload.DeleteCourse -> executeDeleteCourse(payload)
-            is AssistantWritePayload.AdjustCourse -> executeAdjustCourse(payload)
-            is AssistantWritePayload.AddExam -> executeAddExam(payload)
-            is AssistantWritePayload.EditExam -> executeEditExam(payload)
-            is AssistantWritePayload.DeleteExam -> executeDeleteExam(payload)
-        }
+        executePendingActionWithUndo(action).map { it.message }
 
-    private suspend fun executeAddCourse(payload: AssistantWritePayload.AddCourse): Result<String> {
+    override suspend fun executePendingActionWithUndo(
+        action: AssistantPendingAction,
+    ): Result<AssistantActionExecutionResult> = when (val payload = action.payload) {
+        is AssistantWritePayload.AddCourse -> executeAddCourse(payload)
+        is AssistantWritePayload.EditCourse -> executeEditCourse(payload)
+        is AssistantWritePayload.DeleteCourse -> executeDeleteCourse(payload)
+        is AssistantWritePayload.AdjustCourse -> executeAdjustCourse(payload)
+        is AssistantWritePayload.AddExam -> executeAddExam(payload)
+        is AssistantWritePayload.EditExam -> executeEditExam(payload)
+        is AssistantWritePayload.DeleteExam -> executeDeleteExam(payload)
+        is AssistantWritePayload.SetReminder -> executeSetReminder(payload)
+        is AssistantWritePayload.SyncCalendar -> executeSyncCalendar(payload)
+        is AssistantWritePayload.SetAutoSilent -> executeSetAutoSilent(payload)
+        is AssistantWritePayload.SwitchTimetable -> executeSwitchTimetable(payload)
+    }
+
+    override suspend fun undoPendingAction(action: AssistantPendingAction): Result<String> {
+        val snapshot = action.undoSnapshot
+            ?: return Result.failure(IllegalStateException("该操作无撤销快照"))
+        return when (snapshot) {
+            is AssistantUndoSnapshot.DeleteAddedCourse -> {
+                val existing = scheduleData.observeCourses(snapshot.timetableId).first()
+                    .firstOrNull { it.id == snapshot.courseId }
+                    ?: return Result.failure(IllegalStateException("课程已不存在，无法撤销"))
+                scheduleData.deleteCourses(snapshot.timetableId, setOf(existing.id))
+                runCatching { reminderCoordinator.refresh() }
+                Result.success("已撤销添加课程 ${existing.name}")
+            }
+            is AssistantUndoSnapshot.RestoreCourse -> {
+                val courses = scheduleData.observeCourses(snapshot.course.timetableId).first()
+                if (snapshot.isDeletedCourse) {
+                    if (courses.any { it.id == snapshot.course.id }) {
+                        return Result.failure(IllegalStateException("课程编号已存在，无法恢复原记录"))
+                    }
+                    scheduleData.saveCourse(snapshot.course)
+                    runCatching { reminderCoordinator.refresh() }
+                    Result.success("已恢复课程 ${snapshot.course.name}")
+                } else {
+                    val current = courses.firstOrNull { it.id == snapshot.course.id }
+                        ?: return Result.failure(IllegalStateException("原课程已被删除，无法撤销"))
+                    val editPayload = action.payload as? AssistantWritePayload.EditCourse
+                    if (editPayload != null && !courseMatchesEditPayload(current, editPayload)) {
+                        return Result.failure(IllegalStateException("该课程已被其他操作修改，无法撤销"))
+                    }
+                    scheduleData.saveCourse(snapshot.course)
+                    runCatching { reminderCoordinator.refresh() }
+                    Result.success("已还原课程 ${snapshot.course.name}")
+                }
+            }
+            is AssistantUndoSnapshot.DeleteAdjustment -> {
+                val exists = adjustmentRepository.observeAdjustments(snapshot.timetableId).first()
+                    .any { it.operationGroupId == snapshot.operationGroupId }
+                if (!exists) {
+                    return Result.failure(IllegalStateException("调课记录已不存在或已恢复"))
+                }
+                adjustmentRepository.deleteGroup(snapshot.operationGroupId)
+                runCatching { reminderCoordinator.refresh() }
+                Result.success("已撤销单次调课")
+            }
+            is AssistantUndoSnapshot.DeleteAddedExam -> {
+                val existing = examRepository.get(snapshot.examId)
+                    ?: return Result.failure(IllegalStateException("考试已不存在，无法撤销"))
+                examRepository.delete(existing.id)
+                runCatching { reminderCoordinator.refresh() }
+                Result.success("已撤销添加考试 ${existing.subject}")
+            }
+            is AssistantUndoSnapshot.RestoreExam -> {
+                if (snapshot.isDeletedExam) {
+                    if (examRepository.get(snapshot.exam.id) != null) {
+                        return Result.failure(IllegalStateException("原考试编号已存在，无法恢复"))
+                    }
+                    examRepository.save(snapshot.exam)
+                    runCatching { reminderCoordinator.refresh() }
+                    Result.success("已恢复考试 ${snapshot.exam.subject}")
+                } else {
+                    val current = examRepository.get(snapshot.exam.id)
+                        ?: return Result.failure(IllegalStateException("原考试已被删除，无法撤销"))
+                    if (snapshot.expectedUpdatedAt > 0L && current.updatedAt != snapshot.expectedUpdatedAt) {
+                        return Result.failure(IllegalStateException("该考试记录已被其他操作修改，无法撤销"))
+                    }
+                    examRepository.save(snapshot.exam.copy(updatedAt = clock.millis()))
+                    runCatching { reminderCoordinator.refresh() }
+                    Result.success("已还原考试 ${snapshot.exam.subject}")
+                }
+            }
+            is AssistantUndoSnapshot.RestoreReminderSettings -> {
+                reminderCoordinator.setEnabled(snapshot.prevEnabled)
+                reminderCoordinator.setLeadMinutes(snapshot.prevLeadMinutes)
+                reminderCoordinator.setSkipRemindersOnHolidays(snapshot.prevSkipHolidays)
+                val prevCourseEnabled = snapshot.prevCourseEnabled
+                if (snapshot.courseKey.isNotEmpty() && prevCourseEnabled != null) {
+                    reminderCoordinator.setCourseEnabled(snapshot.courseKey, prevCourseEnabled)
+                }
+                Result.success("已撤销提醒设置修改")
+            }
+            is AssistantUndoSnapshot.RestoreCalendarSettings -> {
+                calendarCoordinator.setEnabled(snapshot.prevEnabled)
+                Result.success("已撤销日历同步修改")
+            }
+            is AssistantUndoSnapshot.RestoreAutoSilent -> {
+                autoSilentCoordinator.setMode(snapshot.prevMode)
+                autoSilentCoordinator.setSkipOnHolidays(snapshot.prevSkipHolidays)
+                val prevCourseExempt = snapshot.prevCourseExempt
+                if (snapshot.courseKey.isNotEmpty() && prevCourseExempt != null) {
+                    autoSilentCoordinator.setCourseExempt(snapshot.courseKey, prevCourseExempt)
+                }
+                autoSilentCoordinator.refresh()
+                Result.success("已撤销上课自动静音设置修改")
+            }
+            is AssistantUndoSnapshot.RestoreTimetable -> {
+                if (snapshot.prevTimetableId <= 0L) {
+                    return Result.failure(IllegalStateException("无原课表记录，无法撤销"))
+                }
+                val exists = timetableRepository.observeAll().first().any { it.id == snapshot.prevTimetableId }
+                if (!exists) {
+                    return Result.failure(IllegalStateException("原课表已不存在，无法撤销"))
+                }
+                timetableRepository.setCurrent(snapshot.prevTimetableId)
+                runCatching { reminderCoordinator.refresh() }
+                runCatching { autoSilentCoordinator.refresh() }
+                val label = snapshot.prevTimetableName.ifBlank { "原课表" }
+                Result.success("已切回课表 $label")
+            }
+        }
+    }
+
+    private fun courseMatchesEditPayload(
+        current: Course,
+        payload: AssistantWritePayload.EditCourse,
+    ): Boolean = current.name == payload.name.trim() &&
+        current.teacher == payload.teacher.trim() &&
+        current.classroom == payload.classroom.trim() &&
+        current.dayOfWeek == payload.dayOfWeek &&
+        current.startSection == payload.startSection &&
+        current.endSection == payload.endSection &&
+        current.startWeek == payload.startWeek &&
+        current.endWeek == payload.endWeek &&
+        current.weekType == payload.weekType &&
+        current.remark == payload.remark.trim()
+
+    private suspend fun executeAddCourse(
+        payload: AssistantWritePayload.AddCourse,
+    ): Result<AssistantActionExecutionResult> {
         val currentTable = timetableRepository.observeCurrent().first()
             ?: return Result.failure(IllegalStateException("当前没有可用课表，请先创建课表"))
         val course = Course(
@@ -263,12 +662,22 @@ class DefaultCampusAiAssistant @Inject constructor(
         CourseValidator.validate(course)?.let { msg ->
             return Result.failure(IllegalArgumentException(msg))
         }
-        scheduleData.saveCourse(course)
+        val newId = scheduleData.saveCourse(course)
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已添加课程 ${course.name}")
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已添加课程 ${course.name}",
+                undoSnapshot = AssistantUndoSnapshot.DeleteAddedCourse(
+                    timetableId = currentTable.id,
+                    courseId = newId,
+                ),
+            ),
+        )
     }
 
-    private suspend fun executeAdjustCourse(payload: AssistantWritePayload.AdjustCourse): Result<String> {
+    private suspend fun executeAdjustCourse(
+        payload: AssistantWritePayload.AdjustCourse,
+    ): Result<AssistantActionExecutionResult> {
         val adjustment = when (payload.type) {
             AdjustmentType.MOVE -> {
                 val targetDate = runCatching { LocalDate.parse(payload.targetDate) }.getOrNull()
@@ -301,13 +710,25 @@ class DefaultCampusAiAssistant @Inject constructor(
         adjustmentRepository.insert(adjustment)
         runCatching { reminderCoordinator.refresh() }
         val verb = if (payload.type == AdjustmentType.CANCEL) "已停课" else "已调整"
-        return Result.success("$verb ${payload.courseName}")
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "$verb ${payload.courseName}",
+                undoSnapshot = AssistantUndoSnapshot.DeleteAdjustment(
+                    timetableId = payload.timetableId,
+                    operationGroupId = adjustment.operationGroupId,
+                ),
+            ),
+        )
     }
 
-    private suspend fun executeAddExam(payload: AssistantWritePayload.AddExam): Result<String> {
+    private suspend fun executeAddExam(
+        payload: AssistantWritePayload.AddExam,
+    ): Result<AssistantActionExecutionResult> {
+        val cleanType = payload.type.trim()
         val exam = Exam(
             source = ExamSource.MANUAL,
             subject = payload.subject.trim(),
+            type = cleanType,
             date = payload.date.trim(),
             startTime = payload.startTime.trim(),
             endTime = payload.endTime.trim(),
@@ -320,12 +741,20 @@ class DefaultCampusAiAssistant @Inject constructor(
         ExamValidator.validate(exam)?.let { msg ->
             return Result.failure(IllegalArgumentException(msg))
         }
-        examRepository.save(exam)
+        val examId = examRepository.save(exam)
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已添加考试 ${exam.subject}")
+        val noun = if (Exam.isExamLikeCategory(cleanType)) "考试" else "倒数日"
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已添加$noun ${exam.subject}",
+                undoSnapshot = AssistantUndoSnapshot.DeleteAddedExam(examId = examId),
+            ),
+        )
     }
 
-    private suspend fun executeEditCourse(payload: AssistantWritePayload.EditCourse): Result<String> {
+    private suspend fun executeEditCourse(
+        payload: AssistantWritePayload.EditCourse,
+    ): Result<AssistantActionExecutionResult> {
         val existing = scheduleData.observeCourses(payload.timetableId).first()
             .firstOrNull { it.id == payload.courseId }
             ?: return Result.failure(IllegalStateException("未找到原课程，可能已被删除"))
@@ -346,87 +775,838 @@ class DefaultCampusAiAssistant @Inject constructor(
         }
         scheduleData.saveCourse(updated)
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已更新课程 ${updated.name}")
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已更新课程 ${updated.name}",
+                undoSnapshot = AssistantUndoSnapshot.RestoreCourse(
+                    course = existing,
+                    isDeletedCourse = false,
+                ),
+            ),
+        )
     }
 
-    private suspend fun executeDeleteCourse(payload: AssistantWritePayload.DeleteCourse): Result<String> {
+    private suspend fun executeDeleteCourse(
+        payload: AssistantWritePayload.DeleteCourse,
+    ): Result<AssistantActionExecutionResult> {
+        val existing = scheduleData.observeCourses(payload.timetableId).first()
+            .firstOrNull { it.id == payload.courseId }
         scheduleData.deleteCourses(payload.timetableId, setOf(payload.courseId))
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已删除课程 ${payload.courseName}")
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已删除课程 ${payload.courseName}",
+                undoSnapshot = existing?.let {
+                    AssistantUndoSnapshot.RestoreCourse(course = it, isDeletedCourse = true)
+                },
+            ),
+        )
     }
 
-    private suspend fun executeEditExam(payload: AssistantWritePayload.EditExam): Result<String> {
+    private suspend fun executeEditExam(
+        payload: AssistantWritePayload.EditExam,
+    ): Result<AssistantActionExecutionResult> {
         val existing = examRepository.get(payload.examId)
             ?: return Result.failure(IllegalStateException("未找到原考试记录，可能已被删除"))
+        val updatedAt = clock.millis()
         val updated = existing.copy(
             subject = payload.subject.trim(),
+            type = payload.type.trim().ifBlank { existing.type },
             date = payload.date.trim(),
             startTime = payload.startTime.trim(),
             endTime = payload.endTime.trim(),
             location = payload.location.trim(),
             seat = payload.seat.trim(),
             note = payload.note.trim(),
-            updatedAt = clock.millis(),
+            updatedAt = updatedAt,
         )
         ExamValidator.validate(updated)?.let { msg ->
             return Result.failure(IllegalArgumentException(msg))
         }
         examRepository.save(updated)
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已更新考试 ${updated.subject}")
+        val noun = if (Exam.isExamLikeCategory(updated.type)) "考试" else "倒数日"
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已更新$noun ${updated.subject}",
+                undoSnapshot = AssistantUndoSnapshot.RestoreExam(
+                    exam = existing,
+                    expectedUpdatedAt = updatedAt,
+                    isDeletedExam = false,
+                ),
+            ),
+        )
     }
 
-    private suspend fun executeDeleteExam(payload: AssistantWritePayload.DeleteExam): Result<String> {
+    private suspend fun executeDeleteExam(
+        payload: AssistantWritePayload.DeleteExam,
+    ): Result<AssistantActionExecutionResult> {
+        val existing = examRepository.get(payload.examId)
         examRepository.delete(payload.examId)
         runCatching { reminderCoordinator.refresh() }
-        return Result.success("已删除考试 ${payload.subject}")
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已删除考试 ${payload.subject}",
+                undoSnapshot = existing?.let {
+                    AssistantUndoSnapshot.RestoreExam(exam = it, isDeletedExam = true)
+                },
+            ),
+        )
     }
 
-    private suspend fun buildSystemPrompt(): String {
-        val today = LocalDate.now(clock)
-        val nowTime = LocalTime.now(clock).format(TIME_FORMATTER)
-        val currentTable = runCatching { timetableRepository.observeCurrent().first() }.getOrNull()
-        val semester = currentTable?.let {
-            runCatching { scheduleData.observeSemester(it.id).first() }.getOrNull()
+    private suspend fun executeSetReminder(
+        payload: AssistantWritePayload.SetReminder,
+    ): Result<AssistantActionExecutionResult> {
+        val prev = runCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
+        val prevCourseEnabled = if (payload.courseKey.isNotEmpty() && payload.courseEnabled != null) {
+            payload.courseKey !in prev.disabledCourseKeys
+        } else {
+            null
         }
-        val currentWeek = CourseRules.weekOfDate(semester, today)
-        val weekLabel = if (currentWeek > 0) "第${currentWeek}周" else "非教学周"
-        val tableName = currentTable?.name?.ifBlank { "默认课表" } ?: "未选中课表"
+        payload.enabled?.let { reminderCoordinator.setEnabled(it) }
+        payload.leadMinutes?.let { reminderCoordinator.setLeadMinutes(it) }
+        payload.skipHolidays?.let { reminderCoordinator.setSkipRemindersOnHolidays(it) }
+        val courseEnabled = payload.courseEnabled
+        if (payload.courseKey.isNotEmpty() && courseEnabled != null) {
+            reminderCoordinator.setCourseEnabled(payload.courseKey, courseEnabled)
+        }
+        reminderCoordinator.refresh()
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已更新课前提醒设置",
+                undoSnapshot = AssistantUndoSnapshot.RestoreReminderSettings(
+                    prevEnabled = prev.enabled,
+                    prevLeadMinutes = prev.leadMinutes,
+                    prevSkipHolidays = prev.skipRemindersOnHolidays,
+                    courseKey = payload.courseKey,
+                    prevCourseEnabled = prevCourseEnabled,
+                ),
+            ),
+        )
+    }
+
+    private suspend fun executeSyncCalendar(
+        payload: AssistantWritePayload.SyncCalendar,
+    ): Result<AssistantActionExecutionResult> {
+        if (!calendarPlatform.hasPermission()) {
+            return Result.failure(IllegalStateException("尚未授予系统日历权限，请先在提醒与日历设置中授权"))
+        }
+        val prev = runCatching { appSettings.calendarSettings.first() }.getOrDefault(CalendarSettings())
+        calendarCoordinator.setEnabled(payload.enabled)
+        if (payload.forceSync || payload.enabled) {
+            calendarCoordinator.refresh()
+        }
+        val label = if (payload.enabled) "已开启并同步系统日历" else "已关闭系统日历自动同步"
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = label,
+                undoSnapshot = AssistantUndoSnapshot.RestoreCalendarSettings(prevEnabled = prev.enabled),
+            ),
+        )
+    }
+
+    private suspend fun executeSetAutoSilent(
+        payload: AssistantWritePayload.SetAutoSilent,
+    ): Result<AssistantActionExecutionResult> {
+        val prev = runCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
+        val prevCourseExempt = if (payload.courseKey.isNotEmpty() && payload.courseExempt != null) {
+            payload.courseKey in prev.autoSilentExemptCourseKeys
+        } else {
+            null
+        }
+        payload.mode?.let { autoSilentCoordinator.setMode(it) }
+        payload.skipHolidays?.let { autoSilentCoordinator.setSkipOnHolidays(it) }
+        val courseExempt = payload.courseExempt
+        if (payload.courseKey.isNotEmpty() && courseExempt != null) {
+            autoSilentCoordinator.setCourseExempt(payload.courseKey, courseExempt)
+        }
+        autoSilentCoordinator.refresh()
+        val needsDndGrant = payload.mode in setOf(AutoSilentMode.SILENT, AutoSilentMode.DND) &&
+            !autoSilentCoordinator.status.value.policyAccessGranted
+        val msg = if (needsDndGrant) {
+            "已保存自动静音设置，请前往「提醒设置」授予勿扰权限以生效"
+        } else {
+            "已更新上课自动静音设置"
+        }
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = msg,
+                undoSnapshot = AssistantUndoSnapshot.RestoreAutoSilent(
+                    prevMode = prev.autoSilentMode,
+                    prevSkipHolidays = prev.autoSilentSkipOnHolidays,
+                    courseKey = payload.courseKey,
+                    prevCourseExempt = prevCourseExempt,
+                ),
+            ),
+        )
+    }
+
+    private suspend fun executeSwitchTimetable(
+        payload: AssistantWritePayload.SwitchTimetable,
+    ): Result<AssistantActionExecutionResult> {
+        val all = timetableRepository.observeAll().first()
+        val target = all.firstOrNull { it.id == payload.timetableId }
+            ?: return Result.failure(IllegalStateException("目标课表已不存在"))
+        val prev = timetableRepository.observeCurrent().first()
+        timetableRepository.setCurrent(target.id)
+        runCatching { reminderCoordinator.refresh() }
+        runCatching { autoSilentCoordinator.refresh() }
+        return Result.success(
+            AssistantActionExecutionResult(
+                message = "已切换到课表 ${target.name}",
+                undoSnapshot = if (prev != null && prev.id != target.id) {
+                    AssistantUndoSnapshot.RestoreTimetable(
+                        prevTimetableId = prev.id,
+                        prevTimetableName = prev.name,
+                    )
+                } else {
+                    null
+                },
+            ),
+        )
+    }
+
+    private suspend fun buildSystemPrompt(tableNameRaw: String?): String {
+        val tableName = tableNameRaw?.ifBlank { "默认课表" } ?: "未选中课表"
+        val profile = runCatching { appSettings.appPreferences.first().aiCampusProfile.sanitized() }.getOrNull()
+        val profileSection = if (profile != null && !profile.isEmpty) {
+            buildString {
+                append("\n\n用户本机校园档案：\n")
+                if (profile.campus.isNotEmpty()) append("- 校区：").append(profile.campus).append('\n')
+                if (profile.major.isNotEmpty()) append("- 学院专业：").append(profile.major).append('\n')
+                if (profile.targetGpa.isNotEmpty()) append("- 目标绩点：").append(profile.targetGpa).append('\n')
+                if (profile.preferredBuildings.isNotEmpty()) append("- 偏好教学楼：").append(profile.preferredBuildings).append('\n')
+                if (profile.note.isNotEmpty()) append("- 补充备注：").append(profile.note).append('\n')
+            }.trimEnd()
+        } else {
+            ""
+        }
         return """
-            你是 iYango 校园助手，运行在用户手机本地，通过工具直接读取与维护用户的课表、成绩、学分进度、考试和教室数据。
-            当前日期：${today}（${weekdayLabel(today.dayOfWeek.value)}），当前时间：$nowTime
-            当前课表：$tableName，当前学期教学周：$weekLabel
+            你是 iYango 校园助手，运行在用户手机本地，通过工具直接读取与维护用户的课表、多课表、成绩、学分进度、考试与倒数日、假期、提醒、上课自动静音、日历和教室数据。
+            当前课表：$tableName$profileSection
 
             工作准则：
-            1. 回答课表、课程、成绩、绩点、学分进度、考试、空教室问题时必须先调用对应工具获取真实数据，严禁凭空编造课程、时间、地点或分数。
-            2. 新增/修改/删除课程、单次调课/停课、新增/修改/删除考试时，必须调用对应 propose_* 工具生成待确认卡片，并在回复中提示用户在下方确认卡片中点击「确认执行」。
-            3. 当用户发送群通知、考表、调课截图时，提取核心信息后主动调用 propose_add_course / propose_adjust_course / propose_add_exam 生成确认卡片。
-            4. 回复简洁清晰，列出条目时直接换行，禁止使用圆点分隔符「·」或「•」。
+            1. 回答课表、多课表列表、课程、冲突、学期总结、共同空闲、成绩、绩点、学分进度、考试、倒数日、假期、空教室或教务最新数据时，必须先调用对应工具获取真实数据，严禁凭空编造。
+            2. 新增/修改/删除课程、单次调课/停课、切换当前课表、新增/修改/删除考试或倒数日、修改课前提醒、上课自动静音或系统日历同步时，必须调用对应 propose_* 工具生成待确认卡片，并在回复中提示用户在下方确认卡片中点击「确认执行」。
+            3. 当用户发送群通知、考表、调课截图或文档时，提取核心信息后主动调用 propose_add_course / propose_adjust_course / propose_add_exam 生成确认卡片。
+            4. 回复简洁清晰，可以使用 **加粗** 和 Markdown 表格整理课程或成绩，列出条目时直接换行，禁止使用圆点分隔符「·」或「•」。
         """.trimIndent()
     }
 
     private suspend fun executeToolCall(
         call: AiToolCall,
+        config: AiProviderConfig,
         pendingActions: MutableList<AssistantPendingAction>,
     ): String {
+        val sharing = config.dataSharing
         val args = parseArgsObject(call.argumentsJson)
         return when (call.name) {
-            "get_schedule" -> handleGetSchedule(args)
-            "search_courses" -> handleSearchCourses(args)
-            "get_grades_summary" -> handleGetGradesSummary(args)
-            "simulate_gpa" -> handleSimulateGpa(args)
-            "get_credit_progress" -> handleGetCreditProgress(args)
-            "get_upcoming_exams" -> handleGetUpcomingExams(args)
-            "find_free_classrooms" -> handleFindFreeClassrooms(args)
-            "propose_add_course" -> handleProposeAddCourse(args, pendingActions)
-            "propose_edit_course" -> handleProposeEditCourse(args, pendingActions)
-            "propose_delete_course" -> handleProposeDeleteCourse(args, pendingActions)
-            "propose_adjust_course" -> handleProposeAdjustCourse(args, pendingActions)
-            "propose_add_exam" -> handleProposeAddExam(args, pendingActions)
-            "propose_edit_exam" -> handleProposeEditExam(args, pendingActions)
-            "propose_delete_exam" -> handleProposeDeleteExam(args, pendingActions)
-            else -> buildJsonObject { put("error", "未知工具: ${call.name}") }.toString()
+            "get_schedule" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleGetSchedule(args)
+            }
+            "search_courses" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleSearchCourses(args)
+            }
+            "check_schedule_conflicts" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleCheckScheduleConflicts(args)
+            }
+            "get_semester_summary" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleGetSemesterSummary(includeGrades = sharing.shareGrades)
+            }
+            "find_common_free_time" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleFindCommonFreeTime(args)
+            }
+            "get_holidays" -> handleGetHolidays(args)
+            "get_grades_summary" -> {
+                if (!sharing.shareGrades) return jsonError(DENIED_DATA_MSG)
+                handleGetGradesSummary(args)
+            }
+            "simulate_gpa" -> {
+                if (!sharing.shareGrades) return jsonError(DENIED_DATA_MSG)
+                handleSimulateGpa(args)
+            }
+            "get_credit_progress" -> {
+                if (!sharing.shareGrades) return jsonError(DENIED_DATA_MSG)
+                handleGetCreditProgress(args)
+            }
+            "get_upcoming_exams" -> {
+                if (!sharing.shareExams) return jsonError(DENIED_DATA_MSG)
+                handleGetUpcomingExams(args)
+            }
+            "find_free_classrooms" -> {
+                if (!sharing.shareClassroom) return jsonError(DENIED_DATA_MSG)
+                handleFindFreeClassrooms(args)
+            }
+            "refresh_school_data" -> handleRefreshSchoolData(args, config)
+            "propose_add_course" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleProposeAddCourse(args, pendingActions)
+            }
+            "propose_edit_course" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleProposeEditCourse(args, pendingActions)
+            }
+            "propose_delete_course" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleProposeDeleteCourse(args, pendingActions)
+            }
+            "propose_adjust_course" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleProposeAdjustCourse(args, pendingActions)
+            }
+            "propose_add_exam" -> {
+                if (!sharing.shareExams) return jsonError(DENIED_DATA_MSG)
+                handleProposeAddExam(args, pendingActions)
+            }
+            "propose_edit_exam" -> {
+                if (!sharing.shareExams) return jsonError(DENIED_DATA_MSG)
+                handleProposeEditExam(args, pendingActions)
+            }
+            "propose_delete_exam" -> {
+                if (!sharing.shareExams) return jsonError(DENIED_DATA_MSG)
+                handleProposeDeleteExam(args, pendingActions)
+            }
+            "propose_set_reminder" -> handleProposeSetReminder(args, pendingActions)
+            "propose_sync_calendar" -> handleProposeSyncCalendar(args, pendingActions)
+            "list_timetables" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleListTimetables()
+            }
+            "propose_switch_timetable" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleProposeSwitchTimetable(args, pendingActions)
+            }
+            "propose_set_auto_silent" -> handleProposeSetAutoSilent(args, pendingActions)
+            else -> jsonError("未知工具: ${call.name}")
         }
+    }
+
+    private suspend fun handleRefreshSchoolData(
+        args: JsonObject,
+        config: AiProviderConfig,
+    ): String {
+        val resourceArg = args.stringArg("resource").lowercase(Locale.ROOT).ifBlank { "all" }
+        val wantTimetable = resourceArg == "timetable" || resourceArg == "all"
+        val wantGrades = resourceArg == "grades" || resourceArg == "all"
+        if (!wantTimetable && !wantGrades) {
+            return jsonError("resource 必须为 timetable、grades 或 all")
+        }
+        val active = resolveGradeConnection()
+            ?: return jsonError("当前未登录教务账号，请先在「我的」中登录教务账号")
+
+        val allowedTimetable = wantTimetable && config.dataSharing.shareSchedule
+        val allowedGrades = wantGrades && config.dataSharing.shareGrades
+        if (!allowedTimetable && !allowedGrades) {
+            return jsonError(DENIED_DATA_MSG)
+        }
+
+        val results = mutableMapOf<String, RefreshTaskState>()
+        if (allowedTimetable) {
+            results["timetable"] = refreshCoordinator.refresh(RefreshResource.TIMETABLE)
+        }
+        if (allowedGrades) {
+            results["grades"] = refreshCoordinator.refresh(
+                resource = RefreshResource.GRADES,
+                queryFingerprint = GradeRepositoryPort.ALL_SEMESTERS,
+            )
+        }
+
+        val sessionExpired = results.values.any { it.sessionExpired }
+        val newGradesCount = if (allowedGrades) {
+            val accountKey = active.accountSubject.ifEmpty { active.id }
+            runCatching { gradeRepository.observeRecords(accountKey, GradeRepositoryPort.ALL_SEMESTERS).first().count { it.isNew } }
+                .getOrDefault(0)
+        } else {
+            0
+        }
+
+        return buildJsonObject {
+            put("sessionExpired", sessionExpired)
+            if (sessionExpired) {
+                put("hint", "教务登录已过期，请引导用户前往「教务账号」重新登录")
+            }
+            results["timetable"]?.let { st ->
+                putJsonObject("timetable") {
+                    put("outcome", st.outcome.name)
+                    put("message", st.message)
+                }
+            }
+            results["grades"]?.let { st ->
+                putJsonObject("grades") {
+                    put("outcome", st.outcome.name)
+                    put("message", st.message)
+                    put("newGradeCount", newGradesCount)
+                }
+            }
+        }.toString()
+    }
+
+    private suspend fun handleCheckScheduleConflicts(args: JsonObject): String {
+        val includeTransfers = args.boolArg("include_transfers") ?: true
+        val dateStr = args.stringArg("date")
+        val weekArg = args.intArg("week")
+
+        val conflictsOut = mutableListOf<Triple<String, String, String>>() // desc, courseA, courseB
+        val transfersOut = mutableListOf<Pair<LocalDate, com.gfs.iyango.core.domain.BuildingTransferWarning>>()
+
+        if (weekArg != null && weekArg > 0) {
+            val currentTable = timetableRepository.observeCurrent().first()
+                ?: return jsonError("当前没有选中课表")
+            val semester = scheduleData.observeSemester(currentTable.id).first()
+            val allCourses = scheduleData.observeCourses(currentTable.id).first()
+                .filter { it.enabled && it.overrideOfId == 0L && CourseRules.occursInWeek(it, weekArg) }
+            for (i in allCourses.indices) {
+                val left = allCourses[i]
+                val found = ConflictDetector.findConflicts(left, allCourses.drop(i + 1), ignoreId = 0L)
+                found.forEach { c ->
+                    conflictsOut += Triple(
+                        "${weekdayLabel(c.existing.dayOfWeek)} 第${c.existing.startSection}-${c.existing.endSection}节重叠",
+                        left.name,
+                        c.existing.name,
+                    )
+                }
+            }
+            if (includeTransfers && semester != null) {
+                val weekStart = semester.startDate.plusWeeks((weekArg - 1).toLong())
+                val days = effectiveSchedule.resolveSelectedRange(weekStart..weekStart.plusDays(6))
+                days.forEach { day ->
+                    BuildingTransferDetector.detectForDay(day.occurrences).values.forEach { w ->
+                        transfersOut += day.date to w
+                    }
+                }
+            }
+        } else {
+            val targetDate = if (dateStr.isNotBlank()) {
+                runCatching { LocalDate.parse(dateStr) }.getOrElse {
+                    return jsonError("date 格式需为 yyyy-MM-dd")
+                }
+            } else {
+                LocalDate.now(clock)
+            }
+            val day = effectiveSchedule.resolveDay(targetDate)
+            val occs = day.occurrences.filter { it.course.enabled }
+            for (i in occs.indices) {
+                for (j in i + 1 until occs.size) {
+                    val a = occs[i]
+                    val b = occs[j]
+                    val aStart = a.startMinute
+                    val aEnd = a.endMinute
+                    val bStart = b.startMinute
+                    val bEnd = b.endMinute
+                    val timeOverlap = if (aStart != null && aEnd != null &&
+                        bStart != null && bEnd != null
+                    ) {
+                        aStart < bEnd && bStart < aEnd
+                    } else {
+                        a.course.startSection <= b.course.endSection && b.course.startSection <= a.course.endSection
+                    }
+                    if (timeOverlap) {
+                        conflictsOut += Triple(
+                            "$targetDate 时间冲突",
+                            "${a.course.name}(第${a.course.startSection}-${a.course.endSection}节)",
+                            "${b.course.name}(第${b.course.startSection}-${b.course.endSection}节)",
+                        )
+                    }
+                }
+            }
+            if (includeTransfers) {
+                BuildingTransferDetector.detectForDay(occs).values.forEach { w ->
+                    transfersOut += targetDate to w
+                }
+            }
+        }
+
+        return buildJsonObject {
+            put("conflictCount", conflictsOut.size)
+            putJsonArray("conflicts") {
+                conflictsOut.forEach { (reason, a, b) ->
+                    addJsonObject {
+                        put("reason", reason)
+                        put("courseA", a)
+                        put("courseB", b)
+                    }
+                }
+            }
+            put("transferWarningCount", transfersOut.size)
+            putJsonArray("buildingTransfers") {
+                transfersOut.forEach { (d, w) ->
+                    addJsonObject {
+                        put("date", d.toString())
+                        put("fromBuilding", w.fromBuilding)
+                        put("toBuilding", w.toBuilding)
+                        put("gapMinutes", w.gapMinutes)
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    private fun handleGetHolidays(args: JsonObject): String {
+        val today = LocalDate.now(clock)
+        val year = args.intArg("year") ?: today.year
+        val month = args.intArg("month")?.takeIf { it in 1..12 }
+        val all = holidayRepository.holidays.value.ifEmpty { BuiltInHolidayData.all() }
+        val filtered = all.entries
+            .filter { (date, _) ->
+                date.year == year && (month == null || date.monthValue == month)
+            }
+            .sortedBy { it.key }
+        return buildJsonObject {
+            put("year", year)
+            month?.let { put("month", it) }
+            put("count", filtered.size)
+            putJsonArray("entries") {
+                filtered.forEach { (date, info) ->
+                    addJsonObject {
+                        put("date", date.toString())
+                        put("weekday", weekdayLabel(date.dayOfWeek.value))
+                        put("name", info.name)
+                        put("isOffDay", info.isOffDay)
+                        put("isWorkday", !info.isOffDay)
+                        info.makeupWeekday?.let { put("makeupWeekday", weekdayLabel(it)) }
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    private suspend fun handleGetSemesterSummary(includeGrades: Boolean): String {
+        val currentTable = timetableRepository.observeCurrent().first()
+            ?: return jsonError("当前没有选中课表")
+        val semester = scheduleData.observeSemester(currentTable.id).first()
+        val courses = scheduleData.observeCourses(currentTable.id).first()
+        val timeSlots = scheduleData.observeTimeSlots(currentTable.id).first()
+        val grades = if (includeGrades) {
+            val conn = resolveGradeConnection()
+            if (conn != null) {
+                loadCachedGrades(conn.accountSubject.ifEmpty { conn.id }, "").records
+            } else {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        val report = SemesterSummaryCalculator.calculate(
+            timetableName = currentTable.name,
+            semester = semester,
+            courses = courses,
+            timeSlots = timeSlots,
+            gradeRecords = grades,
+            schoolTerm = semester?.name.orEmpty(),
+        )
+        return buildJsonObject {
+            put("semesterTitle", report.semesterTitle)
+            put("totalWeeks", report.totalWeeks)
+            put("distinctCourseCount", report.distinctCourseCount)
+            put("totalSessions", report.totalSessions)
+            put("totalSections", report.totalSections)
+            put("earlyEightDays", report.earlyEightDays)
+            put("fullClassDays", report.fullClassDays)
+            put("maxSessionsInOneDay", report.maxSessionsInOneDay)
+            put("busiestWeekday", report.busiestWeekdayLabel)
+            put("topBuilding", report.topBuilding)
+            put("topBuildingVisits", report.topBuildingVisits)
+            report.earnedCredits?.let { put("earnedCredits", round2(it)) }
+            report.averageGpa?.let { put("averageGpa", round2(it)) }
+            report.weightedAverage?.let { put("weightedAverage", round2(it)) }
+            putJsonArray("topCourses") {
+                report.topCourses.forEach { c ->
+                    addJsonObject {
+                        put("name", c.name)
+                        put("sessions", c.sessions)
+                        put("sections", c.sections)
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    private suspend fun handleFindCommonFreeTime(args: JsonObject): String {
+        val today = LocalDate.now(clock)
+        val dateStr = args.stringArg("date")
+        val targetDate = if (dateStr.isBlank()) {
+            today
+        } else {
+            runCatching { LocalDate.parse(dateStr) }.getOrElse {
+                return jsonError("date 格式需为 yyyy-MM-dd")
+            }
+        }
+        val prefs = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
+        if (prefs.partnerTimetableId <= 0L) {
+            return jsonError("尚未绑定对方课表，请先在「课表对比」中绑定对方课表")
+        }
+        val myOccurrences = effectiveSchedule.resolveDay(targetDate).occurrences
+        val partnerOccurrences = effectiveSchedule.resolveTimetableRange(
+            prefs.partnerTimetableId,
+            targetDate..targetDate,
+        )
+        val freeWindows = computeCommonFreeWindows(myOccurrences, partnerOccurrences)
+        val partnerName = prefs.partnerLabel.ifBlank { "TA" }
+
+        return buildJsonObject {
+            put("date", targetDate.toString())
+            put("weekday", weekdayLabel(targetDate.dayOfWeek.value))
+            put("partnerName", partnerName)
+            put("myCourseCount", myOccurrences.size)
+            put("partnerCourseCount", partnerOccurrences.size)
+            putJsonArray("commonFreeWindows") {
+                freeWindows.forEach { (startMin, endMin) ->
+                    addJsonObject {
+                        put("start", formatMinute(startMin))
+                        put("end", formatMinute(endMin))
+                        put("durationMinutes", endMin - startMin)
+                    }
+                }
+            }
+            if (targetDate == today) {
+                val summary = PartnerScheduleCalculator.projectToday(
+                    myOccurrences = myOccurrences,
+                    partnerOccurrences = partnerOccurrences,
+                    now = LocalDateTime.now(clock),
+                    partnerTimetableId = prefs.partnerTimetableId,
+                    partnerName = partnerName,
+                )
+                summary.syncEndMinute?.let { put("syncFinishTime", formatMinute(it)) }
+                summary.nextCommonFree?.let { put("nextCommonFree", it.format()) }
+            }
+        }.toString()
+    }
+
+    private suspend fun handleProposeSetReminder(
+        args: JsonObject,
+        pendingActions: MutableList<AssistantPendingAction>,
+    ): String {
+        val enabled = args.boolArg("enabled")
+        val leadMinutes = args.intArg("lead_minutes")?.coerceIn(1, 60)
+        val skipHolidays = args.boolArg("skip_holidays")
+        val courseName = args.stringArg("course_name")
+        val courseEnabled = args.boolArg("course_enabled")
+        if (enabled == null && leadMinutes == null && skipHolidays == null && courseName.isBlank()) {
+            return jsonError("请至少指定一项需要修改的提醒设置")
+        }
+
+        var resolvedCourseKey = ""
+        var resolvedCourseName = courseName
+        if (courseName.isNotBlank()) {
+            val currentTable = timetableRepository.observeCurrent().first()
+            val courses = currentTable?.let { scheduleData.observeCourses(it.id).first() }.orEmpty()
+            val matched = courses.firstOrNull { it.name.contains(courseName, ignoreCase = true) }
+            if (matched != null) {
+                resolvedCourseKey = CourseReminderPlanner.reminderKey(matched)
+                resolvedCourseName = matched.name
+            } else {
+                resolvedCourseKey = courseName
+            }
+        }
+
+        val payload = AssistantWritePayload.SetReminder(
+            enabled = enabled,
+            leadMinutes = leadMinutes,
+            courseKey = resolvedCourseKey,
+            courseName = resolvedCourseName,
+            courseEnabled = courseEnabled,
+            skipHolidays = skipHolidays,
+        )
+        val summary = buildList {
+            enabled?.let { add(if (it) "总开关：开启课前提醒" else "总开关：关闭课前提醒") }
+            leadMinutes?.let { add("提前时间：${it} 分钟") }
+            skipHolidays?.let { add(if (it) "节假日：自动跳过提醒" else "节假日：正常提醒") }
+            if (resolvedCourseName.isNotBlank() && courseEnabled != null) {
+                add("课程提醒：$resolvedCourseName（${if (courseEnabled) "开启" else "关闭"}）")
+            }
+        }
+        val actionId = UUID.randomUUID().toString()
+        pendingActions += AssistantPendingAction(
+            id = actionId,
+            title = "修改课前提醒",
+            summaryLines = summary,
+            payload = payload,
+            status = AssistantActionStatus.PENDING,
+        )
+        return buildJsonObject {
+            put("status", "pending_confirmation")
+            put("actionId", actionId)
+            put("message", "已生成提醒设置确认卡片，等待用户点击确认")
+        }.toString()
+    }
+
+    private fun handleProposeSyncCalendar(
+        args: JsonObject,
+        pendingActions: MutableList<AssistantPendingAction>,
+    ): String {
+        val enabled = args.boolArg("enabled") ?: true
+        val forceSync = args.boolArg("force_sync") ?: true
+        val hasPerm = calendarPlatform.hasPermission()
+        val payload = AssistantWritePayload.SyncCalendar(enabled = enabled, forceSync = forceSync)
+        val summary = buildList {
+            add(if (enabled) "操作：开启并同步课表到系统日历" else "操作：关闭系统日历自动同步")
+            if (!hasPerm) {
+                add("提示：当前未授予系统日历权限，请先在系统中授权")
+            }
+        }
+        val actionId = UUID.randomUUID().toString()
+        pendingActions += AssistantPendingAction(
+            id = actionId,
+            title = "同步系统日历",
+            summaryLines = summary,
+            payload = payload,
+            status = AssistantActionStatus.PENDING,
+        )
+        return buildJsonObject {
+            put("status", "pending_confirmation")
+            put("actionId", actionId)
+            put("hasCalendarPermission", hasPerm)
+            put("message", "已生成日历同步确认卡片，等待用户点击确认")
+        }.toString()
+    }
+
+    private suspend fun handleListTimetables(): String {
+        val all = timetableRepository.observeAll().first()
+        val current = timetableRepository.observeCurrent().first()
+        val partnerId = runCatching { appSettings.appPreferences.first().partnerTimetableId }.getOrDefault(0L)
+        return buildJsonObject {
+            put("currentTimetableId", current?.id ?: 0L)
+            put("count", all.size)
+            putJsonArray("timetables") {
+                all.forEach { table ->
+                    addJsonObject {
+                        put("id", table.id)
+                        put("name", table.name)
+                        put("source", table.source)
+                        put("isCurrent", table.id == current?.id)
+                        put("isPartner", partnerId > 0L && table.id == partnerId)
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    private suspend fun handleProposeSwitchTimetable(
+        args: JsonObject,
+        pendingActions: MutableList<AssistantPendingAction>,
+    ): String {
+        val targetId = args.intArg("timetable_id")?.toLong()
+        val targetName = args.stringArg("timetable_name")
+        if ((targetId == null || targetId <= 0L) && targetName.isBlank()) {
+            return jsonError("请指定目标课表编号或名称")
+        }
+        val all = timetableRepository.observeAll().first()
+        val target = when {
+            targetId != null && targetId > 0L -> all.firstOrNull { it.id == targetId }
+            else -> all.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
+                ?: all.firstOrNull { it.name.contains(targetName, ignoreCase = true) }
+        } ?: return jsonError("未找到匹配课表，可先调用 list_timetables 查看")
+
+        val current = timetableRepository.observeCurrent().first()
+        if (current?.id == target.id) {
+            return buildJsonObject {
+                put("status", "already_current")
+                put("timetableId", target.id)
+                put("timetableName", target.name)
+                put("message", "「${target.name}」已经是当前激活课表")
+            }.toString()
+        }
+
+        val payload = AssistantWritePayload.SwitchTimetable(
+            timetableId = target.id,
+            timetableName = target.name,
+        )
+        val summary = buildList {
+            current?.let { add("当前课表：${it.name}") }
+            add("切换为：${target.name}")
+        }
+        val actionId = UUID.randomUUID().toString()
+        pendingActions += AssistantPendingAction(
+            id = actionId,
+            title = "切换当前课表",
+            summaryLines = summary,
+            payload = payload,
+            status = AssistantActionStatus.PENDING,
+        )
+        return buildJsonObject {
+            put("status", "pending_confirmation")
+            put("actionId", actionId)
+            put("message", "已生成切换课表确认卡片，等待用户点击确认")
+        }.toString()
+    }
+
+    private suspend fun handleProposeSetAutoSilent(
+        args: JsonObject,
+        pendingActions: MutableList<AssistantPendingAction>,
+    ): String {
+        val rawMode = args.stringArg("mode")
+        val mode = if (rawMode.isNotEmpty()) {
+            when (rawMode.uppercase(Locale.ROOT)) {
+                "OFF", "关闭", "停用" -> AutoSilentMode.OFF
+                "VIBRATE", "震动", "振动" -> AutoSilentMode.VIBRATE
+                "SILENT", "静音" -> AutoSilentMode.SILENT
+                "DND", "勿扰", "免打扰" -> AutoSilentMode.DND
+                else -> return jsonError("mode 必须为 OFF、VIBRATE、SILENT 或 DND")
+            }
+        } else {
+            null
+        }
+        val skipHolidays = args.boolArg("skip_holidays")
+        val courseName = args.stringArg("course_name")
+        val courseExempt = args.boolArg("course_exempt")
+        if (mode == null && skipHolidays == null && (courseName.isBlank() || courseExempt == null)) {
+            return jsonError("请至少指定一项上课自动静音设置")
+        }
+
+        var resolvedCourseKey = ""
+        var resolvedCourseName = courseName
+        if (courseName.isNotBlank()) {
+            val currentTable = timetableRepository.observeCurrent().first()
+            val courses = currentTable?.let { scheduleData.observeCourses(it.id).first() }.orEmpty()
+            val matched = courses.firstOrNull { it.name.contains(courseName, ignoreCase = true) }
+            if (matched != null) {
+                resolvedCourseKey = CourseReminderPlanner.reminderKey(matched)
+                resolvedCourseName = matched.name
+            } else {
+                resolvedCourseKey = courseName
+            }
+        }
+
+        val status = autoSilentCoordinator.status.value
+        val needsDndPermission = mode in setOf(AutoSilentMode.SILENT, AutoSilentMode.DND) &&
+            !status.policyAccessGranted
+
+        val payload = AssistantWritePayload.SetAutoSilent(
+            mode = mode,
+            skipHolidays = skipHolidays,
+            courseKey = resolvedCourseKey,
+            courseName = resolvedCourseName,
+            courseExempt = courseExempt,
+        )
+        val summary = buildList {
+            mode?.let { add("静音模式：${autoSilentModeLabel(it)}") }
+            skipHolidays?.let { add(if (it) "节假日：跳过自动静音" else "节假日：照常自动静音") }
+            if (resolvedCourseName.isNotBlank() && courseExempt != null) {
+                add("课程豁免：$resolvedCourseName（${if (courseExempt) "不静音" else "恢复静音"}）")
+            }
+            if (needsDndPermission) {
+                add("提示：当前未授予勿扰权限，执行后请前往提醒设置开启")
+            }
+        }
+        val actionId = UUID.randomUUID().toString()
+        pendingActions += AssistantPendingAction(
+            id = actionId,
+            title = "修改上课自动静音",
+            summaryLines = summary,
+            payload = payload,
+            status = AssistantActionStatus.PENDING,
+        )
+        return buildJsonObject {
+            put("status", "pending_confirmation")
+            put("actionId", actionId)
+            put("policyAccessGranted", status.policyAccessGranted)
+            put("message", "已生成上课自动静音确认卡片，等待用户点击确认")
+        }.toString()
     }
 
     private suspend fun handleGetSchedule(args: JsonObject): String {
@@ -977,6 +2157,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         pendingActions: MutableList<AssistantPendingAction>,
     ): String {
         val subject = args.stringArg("subject")
+        val type = args.stringArg("type")
         val date = args.stringArg("date")
         val startTime = args.stringArg("start_time")
         val endTime = args.stringArg("end_time")
@@ -987,6 +2168,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val candidate = Exam(
             source = ExamSource.MANUAL,
             subject = subject,
+            type = type,
             date = date,
             startTime = startTime,
             endTime = endTime,
@@ -1004,18 +2186,23 @@ class DefaultCampusAiAssistant @Inject constructor(
             location = location,
             seat = seat,
             note = note,
+            type = type,
         )
+        val isExam = Exam.isExamLikeCategory(type)
+        val subjectLabel = if (isExam) "科目" else "事项"
+        val cardTitle = if (isExam) "添加考试" else "添加倒数日"
         val summary = buildList {
-            add("科目：$subject")
+            if (type.isNotEmpty()) add("分类：$type")
+            add("$subjectLabel：$subject")
             val timePart = if (startTime.isNotEmpty() && endTime.isNotEmpty()) " $startTime-$endTime" else ""
             add("时间：$date$timePart")
-            if (location.isNotEmpty()) add("考场：$location")
+            if (location.isNotEmpty()) add("地点：$location")
             if (seat.isNotEmpty()) add("座位：$seat")
         }
         val actionId = UUID.randomUUID().toString()
         pendingActions += AssistantPendingAction(
             id = actionId,
-            title = "添加考试",
+            title = cardTitle,
             summaryLines = summary,
             payload = payload,
             status = AssistantActionStatus.PENDING,
@@ -1023,7 +2210,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         return buildJsonObject {
             put("status", "pending_confirmation")
             put("actionId", actionId)
-            put("message", "已生成添加考试确认卡片，等待用户点击确认")
+            put("message", "已生成${cardTitle}确认卡片，等待用户点击确认")
         }.toString()
     }
 
@@ -1203,6 +2390,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         } ?: return jsonError("未找到要修改的考试记录")
 
         val newSubject = args.stringArg("new_subject").ifBlank { target.subject }
+        val newType = args.stringArg("type").ifBlank { target.type }
         val newDate = args.stringArg("date").ifBlank { target.date }
         val newStartTime = args.stringArg("start_time").ifBlank { target.startTime }
         val newEndTime = args.stringArg("end_time").ifBlank { target.endTime }
@@ -1212,6 +2400,7 @@ class DefaultCampusAiAssistant @Inject constructor(
 
         val candidate = target.copy(
             subject = newSubject,
+            type = newType,
             date = newDate,
             startTime = newStartTime,
             endTime = newEndTime,
@@ -1230,18 +2419,23 @@ class DefaultCampusAiAssistant @Inject constructor(
             location = newLocation,
             seat = newSeat,
             note = newNote,
+            type = newType,
         )
+        val isExam = Exam.isExamLikeCategory(newType)
+        val subjectLabel = if (isExam) "科目" else "事项"
+        val cardTitle = if (isExam) "修改考试" else "修改倒数日"
         val summary = buildList {
-            add("科目：$newSubject")
+            if (newType.isNotEmpty()) add("分类：$newType")
+            add("$subjectLabel：$newSubject")
             val timePart = if (newStartTime.isNotEmpty() && newEndTime.isNotEmpty()) " $newStartTime-$newEndTime" else ""
             add("时间：$newDate$timePart")
-            if (newLocation.isNotEmpty()) add("考场：$newLocation")
+            if (newLocation.isNotEmpty()) add("地点：$newLocation")
             if (newSeat.isNotEmpty()) add("座位：$newSeat")
         }
         val actionId = UUID.randomUUID().toString()
         pendingActions += AssistantPendingAction(
             id = actionId,
-            title = "修改考试",
+            title = cardTitle,
             summaryLines = summary,
             payload = payload,
             status = AssistantActionStatus.PENDING,
@@ -1334,10 +2528,107 @@ class DefaultCampusAiAssistant @Inject constructor(
         return week.takeIf { it > 0 }
     }
 
+    private object NoopRefreshCoordinator : RefreshCoordinatorPort {
+        override val state: StateFlow<RefreshState> = MutableStateFlow(RefreshState())
+        override fun onForeground() = Unit
+        override fun onSessionChanged() = Unit
+        override suspend fun refresh(resource: RefreshResource, queryFingerprint: String): RefreshTaskState =
+            RefreshTaskState(resource = resource, outcome = RefreshOutcome.IDLE)
+        override fun onLocalDataChanged(resource: RefreshResource) = Unit
+    }
+
+    private object NoopAppSettingsPort : AppSettingsPort {
+        override val displaySettings: Flow<DisplaySettingsBundle> = flowOf(DisplaySettingsBundle())
+        override suspend fun updateDisplaySettings(bundle: DisplaySettingsBundle) = Unit
+        override suspend fun updateTimetableDisplay(timetableId: Long, settings: ScheduleDisplaySettings?) = Unit
+        override val reminderSettings: Flow<ReminderSettings> = flowOf(ReminderSettings())
+        override suspend fun updateReminderSettings(settings: ReminderSettings) = Unit
+        override val calendarSettings: Flow<CalendarSettings> = flowOf(CalendarSettings())
+        override suspend fun updateCalendarSettings(settings: CalendarSettings) = Unit
+        override val appPreferences: Flow<AppPreferences> = flowOf(AppPreferences())
+        override suspend fun updateAppPreferences(preferences: AppPreferences) = Unit
+        override suspend fun exportNamespace(): String = "default"
+        override suspend fun reset() = Unit
+    }
+
+    private object NoopCalendarCoordinator : CalendarCoordinatorPort {
+        override val status: StateFlow<CalendarSyncStatus> = MutableStateFlow(CalendarSyncStatus())
+        override suspend fun refresh() = Unit
+        override suspend fun setEnabled(enabled: Boolean) = Unit
+        override suspend fun selectCalendar(calendarId: Long) = Unit
+    }
+
+    private object NoopCalendarPlatform : CalendarPlatformPort {
+        override fun hasPermission(): Boolean = false
+        override suspend fun calendars(): List<SystemCalendar> = emptyList()
+        override suspend fun upsert(plan: CalendarEventPlan, existingEventId: Long?, calendarId: Long, ownerId: String): CalendarWriteResult =
+            CalendarWriteResult.Failure("未配置")
+        override suspend fun deleteOwned(eventId: Long, ownerId: String): Boolean = false
+        override suspend fun eventStartMillis(eventId: Long, ownerId: String): Long? = null
+    }
+
     private companion object {
-        private const val MAX_TOOL_ROUNDS = 6
+        private const val MAX_TOOL_ROUNDS = 8
+        private const val DAY_WINDOW_START_MINUTE = 8 * 60
+        private const val DAY_WINDOW_END_MINUTE = 22 * 60
+        private const val MIN_COMMON_FREE_MINUTES = 30
+        private const val DENIED_DATA_MSG = "用户未授权发送此类数据，可在 AI 接口配置中开启"
         private val ARGS_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
+
+        private fun resolveDeepSeekFilePurpose(fileName: String): String {
+            val lower = fileName.lowercase(Locale.ROOT)
+            return if (lower.endsWith(".pdf") ||
+                lower.endsWith(".doc") ||
+                lower.endsWith(".docx") ||
+                lower.endsWith(".ppt") ||
+                lower.endsWith(".pptx")
+            ) {
+                "text_recognition"
+            } else {
+                "user_data"
+            }
+        }
+
+        private fun computeCommonFreeWindows(
+            myOccurrences: List<CourseOccurrence>,
+            partnerOccurrences: List<CourseOccurrence>,
+        ): List<Pair<Int, Int>> {
+            val busy = (myOccurrences + partnerOccurrences)
+                .mapNotNull { occ ->
+                    val s = occ.startMinute ?: return@mapNotNull null
+                    val e = occ.endMinute ?: return@mapNotNull null
+                    val cs = s.coerceIn(DAY_WINDOW_START_MINUTE, DAY_WINDOW_END_MINUTE)
+                    val ce = e.coerceIn(DAY_WINDOW_START_MINUTE, DAY_WINDOW_END_MINUTE)
+                    if (ce > cs) cs to ce else null
+                }
+                .sortedWith(compareBy({ it.first }, { it.second }))
+
+            if (busy.isEmpty()) {
+                return listOf(DAY_WINDOW_START_MINUTE to DAY_WINDOW_END_MINUTE)
+            }
+            val merged = mutableListOf<Pair<Int, Int>>()
+            for (interval in busy) {
+                val last = merged.lastOrNull()
+                if (last == null || interval.first > last.second) {
+                    merged += interval
+                } else {
+                    merged[merged.lastIndex] = last.first to maxOf(last.second, interval.second)
+                }
+            }
+            val result = mutableListOf<Pair<Int, Int>>()
+            var cursor = DAY_WINDOW_START_MINUTE
+            for ((busyStart, busyEnd) in merged) {
+                if (busyStart - cursor >= MIN_COMMON_FREE_MINUTES) {
+                    result += cursor to busyStart
+                }
+                cursor = maxOf(cursor, busyEnd)
+            }
+            if (DAY_WINDOW_END_MINUTE - cursor >= MIN_COMMON_FREE_MINUTES) {
+                result += cursor to DAY_WINDOW_END_MINUTE
+            }
+            return result
+        }
 
         private val TOOL_DEFINITIONS: List<AiToolDefinition> = listOf(
             AiToolDefinition(
@@ -1361,6 +2652,62 @@ class DefaultCampusAiAssistant @Inject constructor(
                       "type": "object",
                       "properties": {
                         "query": {"type": "string", "description": "搜索关键词，留空返回全部课程"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "check_schedule_conflicts",
+                description = "检测指定日期或教学周的课程时间冲突与相邻课程跨教学楼赶场警告。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "date": {"type": "string", "description": "检查单日日期 yyyy-MM-dd（可选）"},
+                        "week": {"type": "integer", "description": "检查整周教学周（可选）"},
+                        "include_transfers": {"type": "boolean", "description": "是否检测跨楼赶场，默认 true"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "get_holidays",
+                description = "查询法定节假日放假安排与周末调休补课日。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "year": {"type": "integer", "description": "年份，如 2026"},
+                        "month": {"type": "integer", "description": "月份 1..12（可选）"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "get_semester_summary",
+                description = "汇总当前学期总课时、总节数、早八天数、最忙星期、高频教学楼与成绩均绩摘要。",
+                parametersSchemaJson = """{"type": "object", "properties": {}}""",
+            ),
+            AiToolDefinition(
+                name = "find_common_free_time",
+                description = "结合已绑定的对方课表，查找指定日期两人08:00-22:00全部共同空闲时段。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "date": {"type": "string", "description": "日期 yyyy-MM-dd，默认今天"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "refresh_school_data",
+                description = "主动连接教务系统刷新最新课表或成绩缓存（当用户询问是否出新成绩或最新课表时使用）。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "resource": {"type": "string", "description": "timetable、grades 或 all，默认 all"}
                       }
                     }
                 """.trimIndent(),
@@ -1409,7 +2756,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             ),
             AiToolDefinition(
                 name = "get_credit_progress",
-                description = "查询本机已修学分进度、总目标/剩余学分及各分类（如通识选修、专业必修等）学分完成情况。",
+                description = "查询本机已修学分进度、总目标/剩余学分及各分类学分完成情况。",
                 parametersSchemaJson = """
                     {
                       "type": "object",
@@ -1421,13 +2768,13 @@ class DefaultCampusAiAssistant @Inject constructor(
             ),
             AiToolDefinition(
                 name = "get_upcoming_exams",
-                description = "查询近期考试安排、考场、座位号和倒计时天数。",
+                description = "查询近期考试与自定义倒数日（四六级、报名截止、放假等），返回分类、时间、地点、座位和剩余天数。",
                 parametersSchemaJson = """
                     {
                       "type": "object",
                       "properties": {
                         "days_ahead": {"type": "integer", "description": "向后查看天数，默认 60"},
-                        "include_past": {"type": "boolean", "description": "是否包含已结束考试，默认 false"}
+                        "include_past": {"type": "boolean", "description": "是否包含已结束日程，默认 false"}
                       }
                     }
                 """.trimIndent(),
@@ -1495,12 +2842,13 @@ class DefaultCampusAiAssistant @Inject constructor(
             ),
             AiToolDefinition(
                 name = "propose_add_exam",
-                description = "生成一条新增考试确认卡片（不会直接写入，需用户确认）。",
+                description = "生成一条新增考试或自定义倒数日的确认卡片（不会直接写入，需用户确认）。",
                 parametersSchemaJson = """
                     {
                       "type": "object",
                       "properties": {
                         "subject": {"type": "string"},
+                        "type": {"type": "string", "description": "分类，如 考试 / 证书考级 / 报名截止 / 放假 / 纪念日"},
                         "date": {"type": "string", "description": "yyyy-MM-dd"},
                         "start_time": {"type": "string", "description": "HH:mm"},
                         "end_time": {"type": "string", "description": "HH:mm"},
@@ -1550,7 +2898,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             ),
             AiToolDefinition(
                 name = "propose_edit_exam",
-                description = "生成一条修改已有考试安排的确认卡片（需先用 get_upcoming_exams 获取考试 id 或科目）。",
+                description = "生成一条修改已有考试或倒数日安排的确认卡片（需先用 get_upcoming_exams 获取 id 或名称）。",
                 parametersSchemaJson = """
                     {
                       "type": "object",
@@ -1558,6 +2906,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                         "exam_id": {"type": "integer"},
                         "subject": {"type": "string"},
                         "new_subject": {"type": "string"},
+                        "type": {"type": "string"},
                         "date": {"type": "string"},
                         "start_time": {"type": "string"},
                         "end_time": {"type": "string"},
@@ -1581,16 +2930,89 @@ class DefaultCampusAiAssistant @Inject constructor(
                     }
                 """.trimIndent(),
             ),
+            AiToolDefinition(
+                name = "propose_set_reminder",
+                description = "生成修改课前提醒设置（总开关、提前分钟数、节假日跳过、单门课开关）的确认卡片。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {"type": "boolean", "description": "是否开启课前提醒"},
+                        "lead_minutes": {"type": "integer", "description": "提前提醒分钟数，如 10、15、20"},
+                        "skip_holidays": {"type": "boolean", "description": "是否在法定节假日跳过提醒"},
+                        "course_name": {"type": "string", "description": "指定单门课程名（可选）"},
+                        "course_enabled": {"type": "boolean", "description": "该课程是否开启提醒"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "propose_sync_calendar",
+                description = "生成开启/关闭并同步课表到手机系统日历的确认卡片。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {"type": "boolean", "description": "是否启用自动同步到系统日历，默认 true"},
+                        "force_sync": {"type": "boolean", "description": "是否立即执行一次同步，默认 true"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "list_timetables",
+                description = "列出本机所有课表（含当前课表与对照课表标记）。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {}
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "propose_switch_timetable",
+                description = "生成切换当前激活课表的确认卡片（可先调用 list_timetables 获取课表列表）。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "timetable_id": {"type": "integer", "description": "目标课表 ID"},
+                        "timetable_name": {"type": "string", "description": "目标课表名称"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            AiToolDefinition(
+                name = "propose_set_auto_silent",
+                description = "生成修改上课自动静音/勿扰设置（模式、节假日跳过、单课程豁免）的确认卡片。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {"type": "string", "description": "OFF / VIBRATE / SILENT / DND"},
+                        "skip_holidays": {"type": "boolean", "description": "是否在法定节假日跳过自动静音"},
+                        "course_name": {"type": "string", "description": "指定单门课程名称（可选）"},
+                        "course_exempt": {"type": "boolean", "description": "是否豁免该课程不静音"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
         )
 
         private fun toolProgressLabel(name: String): String = when (name) {
             "get_schedule" -> "已查课表"
             "search_courses" -> "已检索课程"
+            "check_schedule_conflicts" -> "已查冲突"
+            "get_holidays" -> "已查节假日"
+            "get_semester_summary" -> "已汇总学期"
+            "find_common_free_time" -> "已查共同空闲"
+            "refresh_school_data" -> "已刷新教务"
             "get_grades_summary" -> "已查成绩"
             "simulate_gpa" -> "已计算 GPA"
             "get_credit_progress" -> "已查学分进度"
             "get_upcoming_exams" -> "已查考试"
             "find_free_classrooms" -> "已查空教室"
+            "list_timetables" -> "已查课表列表"
             "propose_add_course" -> "待确认加课"
             "propose_edit_course" -> "待确认改课"
             "propose_delete_course" -> "待确认删课"
@@ -1598,7 +3020,18 @@ class DefaultCampusAiAssistant @Inject constructor(
             "propose_add_exam" -> "待确认加考试"
             "propose_edit_exam" -> "待确认改考试"
             "propose_delete_exam" -> "待确认删考试"
+            "propose_set_reminder" -> "待确认提醒"
+            "propose_sync_calendar" -> "待确认日历"
+            "propose_switch_timetable" -> "待确认换课表"
+            "propose_set_auto_silent" -> "待确认静音"
             else -> name
+        }
+
+        private fun autoSilentModeLabel(mode: AutoSilentMode): String = when (mode) {
+            AutoSilentMode.OFF -> "关闭"
+            AutoSilentMode.VIBRATE -> "震动"
+            AutoSilentMode.SILENT -> "静音"
+            AutoSilentMode.DND -> "勿扰模式"
         }
 
         private fun parseArgsObject(raw: String): JsonObject {
@@ -1647,6 +3080,17 @@ class DefaultCampusAiAssistant @Inject constructor(
             6 -> "周六"
             7 -> "周日"
             else -> "周$dayOfWeek"
+        }
+
+        private fun fullWeekdayLabel(dayOfWeek: Int): String = when (dayOfWeek) {
+            1 -> "星期一"
+            2 -> "星期二"
+            3 -> "星期三"
+            4 -> "星期四"
+            5 -> "星期五"
+            6 -> "星期六"
+            7 -> "星期日"
+            else -> "星期一"
         }
 
         private fun round2(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0

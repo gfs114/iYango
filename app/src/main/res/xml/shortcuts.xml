@@ -74,4 +74,19 @@
             </categories>
         </intent>
     </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ai"
+        android:shortcutId="shortcut_6_ai"
+        android:shortcutLongLabel="@string/shortcut_ai_long"
+        android:shortcutShortLabel="@string/shortcut_ai_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="iyango://open/aiassistant">
+            <categories>
+                <category android:name="android.intent.category.DEFAULT" />
+            </categories>
+        </intent>
+    </shortcut>
 </shortcuts>

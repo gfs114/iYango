@@ -82,6 +82,21 @@ data class Exam(
         if (!CourseValidator.isTimeValid(text)) return null
         return runCatching { LocalTime.parse(text) }.getOrNull()
     }
+
+    companion object {
+        val COUNTDOWN_CATEGORY_PRESETS: List<String> = listOf(
+            "考试",
+            "证书考级",
+            "报名截止",
+            "放假",
+            "纪念日",
+        )
+
+        fun isExamLikeCategory(type: String): Boolean {
+            val trimmed = type.trim()
+            return trimmed.isEmpty() || trimmed.contains("考")
+        }
+    }
 }
 
 /** 考试保存前的校验（返回首个问题，null 表示通过）。 */

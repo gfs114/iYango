@@ -111,9 +111,16 @@ import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.domain.AiApiProtocol
+import com.gfs.iyango.core.domain.AiBalanceInfo
+import com.gfs.iyango.core.domain.AiDataSharingConfig
 import com.gfs.iyango.core.domain.AiModelInfo
+import com.gfs.iyango.core.domain.AiMonthlyUsage
+import com.gfs.iyango.core.domain.AiProviderCapabilities
+import com.gfs.iyango.core.domain.AiProviderConfig
 import com.gfs.iyango.core.domain.AiProviderPreset
 import com.gfs.iyango.core.domain.AiProviderProfile
+import com.gfs.iyango.core.domain.AiReasoningEffort
+import com.gfs.iyango.core.domain.DeepSeekTtsVoice
 import com.gfs.iyango.feature.main.backPreviewLayer
 import com.gfs.iyango.feature.main.rememberBackPreviewState
 import java.net.URI
@@ -138,6 +145,11 @@ internal object AiConfigTags {
     const val SAVE_BUTTON = "ai_config_save_button"
     const val TEST_BUTTON = "ai_config_test_button"
     const val PROVIDER_PICKER_BUTTON = "ai_config_provider_picker_button"
+    const val DEEPSEEK_EXTENSION_CARD = "ai_config_deepseek_extension_card"
+    const val OPENAI_SPEECH_CARD = "ai_config_openai_speech_card"
+    const val DATA_SHARING_CARD = "ai_config_data_sharing_card"
+    const val REFRESH_BALANCE_BUTTON = "ai_config_refresh_balance_button"
+    const val CLEAR_USAGE_BUTTON = "ai_config_clear_usage_button"
 }
 
 @Composable
@@ -155,6 +167,20 @@ fun AiConfigScreen(
     val model by viewModel.model.collectAsStateWithLifecycle()
     val apiKey by viewModel.apiKey.collectAsStateWithLifecycle()
     val configConfigured by viewModel.configConfigured.collectAsStateWithLifecycle()
+    val thinkingEnabled by viewModel.thinkingEnabled.collectAsStateWithLifecycle()
+    val reasoningEffort by viewModel.reasoningEffort.collectAsStateWithLifecycle()
+    val webSearchEnabled by viewModel.webSearchEnabled.collectAsStateWithLifecycle()
+    val ttsVoice by viewModel.ttsVoice.collectAsStateWithLifecycle()
+    val safetyCheckEnabled by viewModel.safetyCheckEnabled.collectAsStateWithLifecycle()
+    val speechApiEnabled by viewModel.speechApiEnabled.collectAsStateWithLifecycle()
+    val asrModel by viewModel.asrModel.collectAsStateWithLifecycle()
+    val ttsModel by viewModel.ttsModel.collectAsStateWithLifecycle()
+    val openAiVoice by viewModel.openAiVoice.collectAsStateWithLifecycle()
+    val dataSharing by viewModel.dataSharing.collectAsStateWithLifecycle()
+    val balanceInfo by viewModel.balanceInfo.collectAsStateWithLifecycle()
+    val loadingBalance by viewModel.loadingBalance.collectAsStateWithLifecycle()
+    val balanceError by viewModel.balanceError.collectAsStateWithLifecycle()
+    val monthlyUsage by viewModel.monthlyUsage.collectAsStateWithLifecycle()
     val testingConnection by viewModel.testingConnection.collectAsStateWithLifecycle()
     val connectionMessage by viewModel.connectionMessage.collectAsStateWithLifecycle()
     val fetchingModels by viewModel.fetchingModels.collectAsStateWithLifecycle()
@@ -261,6 +287,32 @@ fun AiConfigScreen(
         },
         onActivateEditingProfile = viewModel::activateEditingProfile,
         onDeleteProfile = viewModel::deleteProfile,
+        thinkingEnabled = thinkingEnabled,
+        reasoningEffort = reasoningEffort,
+        webSearchEnabled = webSearchEnabled,
+        ttsVoice = ttsVoice,
+        safetyCheckEnabled = safetyCheckEnabled,
+        speechApiEnabled = speechApiEnabled,
+        asrModel = asrModel,
+        ttsModel = ttsModel,
+        openAiVoice = openAiVoice,
+        dataSharing = dataSharing,
+        balanceInfo = balanceInfo,
+        loadingBalance = loadingBalance,
+        balanceError = balanceError,
+        monthlyUsage = monthlyUsage,
+        onThinkingEnabledChange = { viewModel.thinkingEnabled.value = it },
+        onReasoningEffortChange = { viewModel.reasoningEffort.value = it },
+        onWebSearchEnabledChange = { viewModel.webSearchEnabled.value = it },
+        onTtsVoiceChange = { viewModel.ttsVoice.value = it },
+        onSafetyCheckEnabledChange = { viewModel.safetyCheckEnabled.value = it },
+        onSpeechApiEnabledChange = { viewModel.speechApiEnabled.value = it },
+        onAsrModelChange = { viewModel.asrModel.value = it },
+        onTtsModelChange = { viewModel.ttsModel.value = it },
+        onOpenAiVoiceChange = { viewModel.openAiVoice.value = it },
+        onDataSharingChange = { viewModel.dataSharing.value = it },
+        onRefreshBalance = viewModel::refreshBalance,
+        onClearMonthlyUsage = viewModel::clearMonthlyUsage,
     )
 }
 
@@ -278,6 +330,20 @@ fun AiProviderDetailScreen(
     val model by viewModel.model.collectAsStateWithLifecycle()
     val apiKey by viewModel.apiKey.collectAsStateWithLifecycle()
     val configConfigured by viewModel.configConfigured.collectAsStateWithLifecycle()
+    val thinkingEnabled by viewModel.thinkingEnabled.collectAsStateWithLifecycle()
+    val reasoningEffort by viewModel.reasoningEffort.collectAsStateWithLifecycle()
+    val webSearchEnabled by viewModel.webSearchEnabled.collectAsStateWithLifecycle()
+    val ttsVoice by viewModel.ttsVoice.collectAsStateWithLifecycle()
+    val safetyCheckEnabled by viewModel.safetyCheckEnabled.collectAsStateWithLifecycle()
+    val speechApiEnabled by viewModel.speechApiEnabled.collectAsStateWithLifecycle()
+    val asrModel by viewModel.asrModel.collectAsStateWithLifecycle()
+    val ttsModel by viewModel.ttsModel.collectAsStateWithLifecycle()
+    val openAiVoice by viewModel.openAiVoice.collectAsStateWithLifecycle()
+    val dataSharing by viewModel.dataSharing.collectAsStateWithLifecycle()
+    val balanceInfo by viewModel.balanceInfo.collectAsStateWithLifecycle()
+    val loadingBalance by viewModel.loadingBalance.collectAsStateWithLifecycle()
+    val balanceError by viewModel.balanceError.collectAsStateWithLifecycle()
+    val monthlyUsage by viewModel.monthlyUsage.collectAsStateWithLifecycle()
     val testingConnection by viewModel.testingConnection.collectAsStateWithLifecycle()
     val connectionMessage by viewModel.connectionMessage.collectAsStateWithLifecycle()
     val fetchingModels by viewModel.fetchingModels.collectAsStateWithLifecycle()
@@ -322,6 +388,32 @@ fun AiProviderDetailScreen(
         onActivateProfile = viewModel::activateEditingProfile,
         onDeleteProfile = { viewModel.deleteProfile(profileId, onDeleted = onBack) },
         onConsumeError = viewModel::consumeError,
+        thinkingEnabled = thinkingEnabled,
+        reasoningEffort = reasoningEffort,
+        webSearchEnabled = webSearchEnabled,
+        ttsVoice = ttsVoice,
+        safetyCheckEnabled = safetyCheckEnabled,
+        speechApiEnabled = speechApiEnabled,
+        asrModel = asrModel,
+        ttsModel = ttsModel,
+        openAiVoice = openAiVoice,
+        dataSharing = dataSharing,
+        balanceInfo = balanceInfo,
+        loadingBalance = loadingBalance,
+        balanceError = balanceError,
+        monthlyUsage = monthlyUsage,
+        onThinkingEnabledChange = { viewModel.thinkingEnabled.value = it },
+        onReasoningEffortChange = { viewModel.reasoningEffort.value = it },
+        onWebSearchEnabledChange = { viewModel.webSearchEnabled.value = it },
+        onTtsVoiceChange = { viewModel.ttsVoice.value = it },
+        onSafetyCheckEnabledChange = { viewModel.safetyCheckEnabled.value = it },
+        onSpeechApiEnabledChange = { viewModel.speechApiEnabled.value = it },
+        onAsrModelChange = { viewModel.asrModel.value = it },
+        onTtsModelChange = { viewModel.ttsModel.value = it },
+        onOpenAiVoiceChange = { viewModel.openAiVoice.value = it },
+        onDataSharingChange = { viewModel.dataSharing.value = it },
+        onRefreshBalance = viewModel::refreshBalance,
+        onClearMonthlyUsage = viewModel::clearMonthlyUsage,
     )
 
     if (showProviderPicker) {
@@ -391,6 +483,32 @@ internal fun AiConfigContent(
     onAddCustomProvider: () -> Unit = {},
     onActivateEditingProfile: () -> Unit = {},
     onDeleteProfile: (String) -> Unit = { onDeleteActiveProfile() },
+    thinkingEnabled: Boolean = true,
+    reasoningEffort: AiReasoningEffort = AiReasoningEffort.HIGH,
+    webSearchEnabled: Boolean = true,
+    ttsVoice: String = DeepSeekTtsVoice.STELLA.voiceId,
+    safetyCheckEnabled: Boolean = false,
+    speechApiEnabled: Boolean = false,
+    asrModel: String = "",
+    ttsModel: String = "",
+    openAiVoice: String = "alloy",
+    dataSharing: AiDataSharingConfig = AiDataSharingConfig(),
+    balanceInfo: AiBalanceInfo? = null,
+    loadingBalance: Boolean = false,
+    balanceError: String? = null,
+    monthlyUsage: AiMonthlyUsage = AiMonthlyUsage(),
+    onThinkingEnabledChange: (Boolean) -> Unit = {},
+    onReasoningEffortChange: (AiReasoningEffort) -> Unit = {},
+    onWebSearchEnabledChange: (Boolean) -> Unit = {},
+    onTtsVoiceChange: (String) -> Unit = {},
+    onSafetyCheckEnabledChange: (Boolean) -> Unit = {},
+    onSpeechApiEnabledChange: (Boolean) -> Unit = {},
+    onAsrModelChange: (String) -> Unit = {},
+    onTtsModelChange: (String) -> Unit = {},
+    onOpenAiVoiceChange: (String) -> Unit = {},
+    onDataSharingChange: (AiDataSharingConfig) -> Unit = {},
+    onRefreshBalance: () -> Unit = {},
+    onClearMonthlyUsage: () -> Unit = {},
 ) {
     val motionEnabled = LocalMotionEnabled.current
 
@@ -460,6 +578,32 @@ internal fun AiConfigContent(
                 onActivateProfile = onActivateEditingProfile,
                 onDeleteProfile = { onDeleteProfile(targetEditingId) },
                 onConsumeError = onConsumeError,
+                thinkingEnabled = thinkingEnabled,
+                reasoningEffort = reasoningEffort,
+                webSearchEnabled = webSearchEnabled,
+                ttsVoice = ttsVoice,
+                safetyCheckEnabled = safetyCheckEnabled,
+                speechApiEnabled = speechApiEnabled,
+                asrModel = asrModel,
+                ttsModel = ttsModel,
+                openAiVoice = openAiVoice,
+                dataSharing = dataSharing,
+                balanceInfo = balanceInfo,
+                loadingBalance = loadingBalance,
+                balanceError = balanceError,
+                monthlyUsage = monthlyUsage,
+                onThinkingEnabledChange = onThinkingEnabledChange,
+                onReasoningEffortChange = onReasoningEffortChange,
+                onWebSearchEnabledChange = onWebSearchEnabledChange,
+                onTtsVoiceChange = onTtsVoiceChange,
+                onSafetyCheckEnabledChange = onSafetyCheckEnabledChange,
+                onSpeechApiEnabledChange = onSpeechApiEnabledChange,
+                onAsrModelChange = onAsrModelChange,
+                onTtsModelChange = onTtsModelChange,
+                onOpenAiVoiceChange = onOpenAiVoiceChange,
+                onDataSharingChange = onDataSharingChange,
+                onRefreshBalance = onRefreshBalance,
+                onClearMonthlyUsage = onClearMonthlyUsage,
             )
         }
     }
@@ -924,6 +1068,78 @@ private fun AiProviderListCard(
 }
 
 @Composable
+private fun AiConfigToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LiquidToggle(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+private fun AiMonthlyUsageBlock(
+    monthlyUsage: AiMonthlyUsage,
+    onClearMonthlyUsage: () -> Unit,
+) {
+    val hasUsage = monthlyUsage.promptTokens > 0L ||
+        monthlyUsage.completionTokens > 0L ||
+        monthlyUsage.searchCalls > 0 ||
+        monthlyUsage.fetchCalls > 0
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = if (monthlyUsage.yearMonth.isNotBlank()) {
+                    "本月用量 ${monthlyUsage.yearMonth}"
+                } else {
+                    "本月用量"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "输入 ${monthlyUsage.promptTokens}  输出 ${monthlyUsage.completionTokens}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "缓存命中 ${monthlyUsage.cacheHitRatePercent}%  搜索 ${monthlyUsage.searchCalls} 次  读网页 ${monthlyUsage.fetchCalls} 次",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (hasUsage) {
+            TextButton(
+                onClick = onClearMonthlyUsage,
+                modifier = Modifier.testTag(AiConfigTags.CLEAR_USAGE_BUTTON),
+            ) {
+                Text("清零")
+            }
+        }
+    }
+}
+
+@Composable
 private fun AiProviderDetailPage(
     editingProfileId: String,
     isEditingActive: Boolean,
@@ -955,10 +1171,47 @@ private fun AiProviderDetailPage(
     onActivateProfile: () -> Unit,
     onDeleteProfile: () -> Unit,
     onConsumeError: () -> Unit,
+    thinkingEnabled: Boolean = true,
+    reasoningEffort: AiReasoningEffort = AiReasoningEffort.HIGH,
+    webSearchEnabled: Boolean = true,
+    ttsVoice: String = DeepSeekTtsVoice.STELLA.voiceId,
+    safetyCheckEnabled: Boolean = false,
+    speechApiEnabled: Boolean = false,
+    asrModel: String = "",
+    ttsModel: String = "",
+    openAiVoice: String = "alloy",
+    dataSharing: AiDataSharingConfig = AiDataSharingConfig(),
+    balanceInfo: AiBalanceInfo? = null,
+    loadingBalance: Boolean = false,
+    balanceError: String? = null,
+    monthlyUsage: AiMonthlyUsage = AiMonthlyUsage(),
+    onThinkingEnabledChange: (Boolean) -> Unit = {},
+    onReasoningEffortChange: (AiReasoningEffort) -> Unit = {},
+    onWebSearchEnabledChange: (Boolean) -> Unit = {},
+    onTtsVoiceChange: (String) -> Unit = {},
+    onSafetyCheckEnabledChange: (Boolean) -> Unit = {},
+    onSpeechApiEnabledChange: (Boolean) -> Unit = {},
+    onAsrModelChange: (String) -> Unit = {},
+    onTtsModelChange: (String) -> Unit = {},
+    onOpenAiVoiceChange: (String) -> Unit = {},
+    onDataSharingChange: (AiDataSharingConfig) -> Unit = {},
+    onRefreshBalance: () -> Unit = {},
+    onClearMonthlyUsage: () -> Unit = {},
 ) {
     var showApiKey by remember(editingProfileId) { mutableStateOf(false) }
     var showDeleteConfirm by remember(editingProfileId) { mutableStateOf(false) }
     val endpointLabel = remember(baseUrl, protocol) { buildEndpointPreview(baseUrl, protocol) }
+    val capabilities = remember(baseUrl, model, apiKey, protocol, speechApiEnabled) {
+        AiProviderCapabilities.from(
+            AiProviderConfig(
+                baseUrl = baseUrl,
+                model = model,
+                apiKey = apiKey,
+                protocol = protocol,
+                speechApiEnabled = speechApiEnabled,
+            ),
+        )
+    }
 
     GlassScaffold(
         modifier = modifier.testTag(AiConfigTags.DETAIL_SCREEN),
@@ -1183,6 +1436,220 @@ private fun AiProviderDetailPage(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (capabilities.isDeepSeek) {
+                    SectionCard(
+                        title = "DeepSeek 扩展",
+                        modifier = Modifier.testTag(AiConfigTags.DEEPSEEK_EXTENSION_CARD),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "账户余额",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val balanceStatusText = when {
+                                        balanceError != null -> balanceError
+                                        balanceInfo != null -> {
+                                            val availability = if (balanceInfo.isAvailable) "可用" else "已耗尽"
+                                            "${balanceInfo.totalBalance} ${balanceInfo.currency}  $availability"
+                                        }
+                                        else -> "未查询"
+                                    }
+                                    Text(
+                                        text = balanceStatusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (balanceError != null) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                TextButton(
+                                    onClick = onRefreshBalance,
+                                    enabled = !loadingBalance && apiKey.isNotBlank(),
+                                    modifier = Modifier.testTag(AiConfigTags.REFRESH_BALANCE_BUTTON),
+                                ) {
+                                    Text(if (loadingBalance) "查询中..." else "刷新")
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            AiMonthlyUsageBlock(
+                                monthlyUsage = monthlyUsage,
+                                onClearMonthlyUsage = onClearMonthlyUsage,
+                            )
+
+                            HorizontalDivider()
+
+                            AiConfigToggleRow(
+                                label = "思考模式",
+                                checked = thinkingEnabled,
+                                onCheckedChange = onThinkingEnabledChange,
+                            )
+
+                            if (thinkingEnabled) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "思考深度",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        AiReasoningEffort.entries.forEach { effort ->
+                                            LiquidFilterChip(
+                                                selected = reasoningEffort == effort,
+                                                onClick = { onReasoningEffortChange(effort) },
+                                                label = { Text(effort.label) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            AiConfigToggleRow(
+                                label = "默认联网搜索",
+                                checked = webSearchEnabled,
+                                onCheckedChange = onWebSearchEnabledChange,
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "朗读音色",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    DeepSeekTtsVoice.entries.forEach { voice ->
+                                        LiquidFilterChip(
+                                            selected = ttsVoice.equals(voice.voiceId, ignoreCase = true),
+                                            onClick = { onTtsVoiceChange(voice.voiceId) },
+                                            label = { Text(voice.label) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            AiConfigToggleRow(
+                                label = "内容安全检测",
+                                checked = safetyCheckEnabled,
+                                onCheckedChange = onSafetyCheckEnabledChange,
+                            )
+                        }
+                    }
+                } else {
+                    SectionCard(
+                        title = "语音接口",
+                        modifier = Modifier.testTag(AiConfigTags.OPENAI_SPEECH_CARD),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AiConfigToggleRow(
+                                label = "启用语音接口",
+                                checked = speechApiEnabled,
+                                onCheckedChange = onSpeechApiEnabledChange,
+                            )
+
+                            if (speechApiEnabled) {
+                                LiquidOutlinedTextField(
+                                    value = asrModel,
+                                    onValueChange = onAsrModelChange,
+                                    label = { Text("语音识别模型") },
+                                    placeholder = { Text("whisper-1") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                LiquidOutlinedTextField(
+                                    value = ttsModel,
+                                    onValueChange = onTtsModelChange,
+                                    label = { Text("语音合成模型") },
+                                    placeholder = { Text("tts-1") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                LiquidOutlinedTextField(
+                                    value = openAiVoice,
+                                    onValueChange = onOpenAiVoiceChange,
+                                    label = { Text("语音合成音色") },
+                                    placeholder = { Text("alloy") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    if (
+                        monthlyUsage.promptTokens > 0L ||
+                        monthlyUsage.completionTokens > 0L ||
+                        monthlyUsage.searchCalls > 0 ||
+                        monthlyUsage.fetchCalls > 0
+                    ) {
+                        SectionCard(title = "本月用量") {
+                            AiMonthlyUsageBlock(
+                                monthlyUsage = monthlyUsage,
+                                onClearMonthlyUsage = onClearMonthlyUsage,
+                            )
+                        }
+                    }
+                }
+
+                SectionCard(
+                    title = "数据外发范围",
+                    modifier = Modifier.testTag(AiConfigTags.DATA_SHARING_CARD),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AiConfigToggleRow(
+                            label = "课表",
+                            checked = dataSharing.shareSchedule,
+                            onCheckedChange = {
+                                onDataSharingChange(dataSharing.copy(shareSchedule = it))
+                            },
+                        )
+                        AiConfigToggleRow(
+                            label = "成绩",
+                            checked = dataSharing.shareGrades,
+                            onCheckedChange = {
+                                onDataSharingChange(dataSharing.copy(shareGrades = it))
+                            },
+                        )
+                        AiConfigToggleRow(
+                            label = "考试",
+                            checked = dataSharing.shareExams,
+                            onCheckedChange = {
+                                onDataSharingChange(dataSharing.copy(shareExams = it))
+                            },
+                        )
+                        AiConfigToggleRow(
+                            label = "空闲教室",
+                            checked = dataSharing.shareClassroom,
+                            onCheckedChange = {
+                                onDataSharingChange(dataSharing.copy(shareClassroom = it))
+                            },
+                        )
+                        Text(
+                            text = "仅发送开启项对应的查询结果，图片与文档随对话提交",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 

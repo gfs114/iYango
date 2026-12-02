@@ -44,4 +44,8 @@ data class AiChatMessageEntity(
     @ColumnInfo(defaultValue = "0") val isError: Boolean = false,
     @ColumnInfo(defaultValue = "0") val imageCount: Int = 0,
     @ColumnInfo(defaultValue = "0") val createdAt: Long = 0L,
+    @ColumnInfo(defaultValue = "") val reasoningText: String = "",
+    @ColumnInfo(defaultValue = "") val reasoningSignature: String = "",
+    @ColumnInfo(defaultValue = "[]") val sourcesJson: String = "[]",
+    @ColumnInfo(defaultValue = "") val latestReminder: String = "",
 )

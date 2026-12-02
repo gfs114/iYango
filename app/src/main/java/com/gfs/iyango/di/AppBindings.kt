@@ -6,7 +6,10 @@ import com.gfs.iyango.core.domain.AdjustmentRepositoryPort
 import com.gfs.iyango.core.domain.AiChatHistoryPort
 import com.gfs.iyango.core.domain.AiChatPort
 import com.gfs.iyango.core.domain.AiConfigStorePort
+import com.gfs.iyango.core.domain.AiExtendedApiPort
 import com.gfs.iyango.core.domain.AiScheduleImportPort
+import com.gfs.iyango.core.domain.AiUsageStorePort
+import com.gfs.iyango.core.domain.AiVoiceNetworkPort
 import com.gfs.iyango.core.domain.AppSettingsPort
 import com.gfs.iyango.core.domain.AppUpdatePort
 import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
@@ -44,11 +47,13 @@ import com.gfs.iyango.core.domain.SyncHistoryPort
 import com.gfs.iyango.core.domain.SystemMappingPort
 import com.gfs.iyango.core.domain.ThemeSettingsPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
+import com.gfs.iyango.core.domain.VoicePlatformPort
 import com.gfs.iyango.core.domain.WallpaperStore
 import com.gfs.iyango.core.domain.WebDavCredentialStore
 import com.gfs.iyango.core.domain.WebDavSyncPort
 import com.gfs.iyango.core.domain.WidgetConfigPort
 import com.gfs.iyango.platform.android.AndroidAiCredentialStore
+import com.gfs.iyango.platform.android.AndroidAiUsageStore
 import com.gfs.iyango.platform.android.AndroidAutoSilentPlatform
 import com.gfs.iyango.platform.android.AndroidCalendarPlatform
 import com.gfs.iyango.platform.android.AndroidCustomFontStore
@@ -56,8 +61,10 @@ import com.gfs.iyango.platform.android.AndroidGradeCheckScheduler
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
 import com.gfs.iyango.platform.android.AndroidReminderPlatform
 import com.gfs.iyango.platform.android.AndroidSchoolCredentialStore
+import com.gfs.iyango.platform.android.AndroidVoicePlatform
 import com.gfs.iyango.platform.android.AndroidWallpaperStore
 import com.gfs.iyango.platform.android.AndroidWebDavCredentialStore
+import com.gfs.iyango.data.ai.DeepSeekAndVoiceNetworkClient
 import com.gfs.iyango.data.ai.DefaultCampusAiAssistant
 import com.gfs.iyango.data.ai.OpenAiScheduleImportClient
 import com.gfs.iyango.data.db.IYangoDatabase
@@ -296,6 +303,26 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun bindAiChatHistoryPort(impl: RoomAiChatHistoryRepository): AiChatHistoryPort
+
+    /** DeepSeek 余额查询与 Files 上传端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindAiExtendedApiPort(impl: DeepSeekAndVoiceNetworkClient): AiExtendedApiPort
+
+    /** 通用语音识别与语音合成网络端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindAiVoiceNetworkPort(impl: DeepSeekAndVoiceNetworkClient): AiVoiceNetworkPort
+
+    /** AI 按档案月度用量统计端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindAiUsageStorePort(impl: AndroidAiUsageStore): AiUsageStorePort
+
+    /** Android 语音录音与朗读平台端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindVoicePlatformPort(impl: AndroidVoicePlatform): VoicePlatformPort
 
     /** 应用更新自动/手动检测端口。 */
     @Binds

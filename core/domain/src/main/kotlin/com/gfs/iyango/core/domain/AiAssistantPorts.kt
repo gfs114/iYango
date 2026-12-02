@@ -1,6 +1,9 @@
 package com.gfs.iyango.core.domain
 
 import com.gfs.iyango.core.model.AdjustmentType
+import com.gfs.iyango.core.model.AutoSilentMode
+import com.gfs.iyango.core.model.Course
+import com.gfs.iyango.core.model.Exam
 import com.gfs.iyango.core.model.WeekType
 
 /** 对话消息角色。 */
@@ -17,7 +20,67 @@ data class AiToolCall(
     val argumentsJson: String,
 )
 
-/** 通用对话消息（支持 Tool Calling 与用户附带多模态图片）。 */
+/** 对话中附带的文件载荷（如 PDF / Word / 表格 / 纯文本）。 */
+data class AiFileAttachment(
+    val localName: String,
+    val mimeType: String,
+    val bytes: ByteArray = ByteArray(0),
+    val sizeBytes: Long = 0L,
+    val uploadedFileId: String = "",
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AiFileAttachment) return false
+        return localName == other.localName &&
+            mimeType == other.mimeType &&
+            sizeBytes == other.sizeBytes &&
+            uploadedFileId == other.uploadedFileId &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = localName.hashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + sizeBytes.hashCode()
+        result = 31 * result + uploadedFileId.hashCode()
+        result = 31 * result + bytes.contentHashCode()
+        return result
+    }
+}
+
+/** 联网搜索或阅读链接返回的网页引用来源。 */
+data class AiSourceCitation(
+    val title: String,
+    val url: String,
+    val siteName: String = "",
+)
+
+/** 单轮或累计 Token 与服务端工具用量。 */
+data class AiTokenUsage(
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val cacheHitTokens: Int = 0,
+    val reasoningTokens: Int = 0,
+    val searchCalls: Int = 0,
+    val fetchCalls: Int = 0,
+) {
+    operator fun plus(other: AiTokenUsage): AiTokenUsage = AiTokenUsage(
+        promptTokens = promptTokens + other.promptTokens,
+        completionTokens = completionTokens + other.completionTokens,
+        cacheHitTokens = cacheHitTokens + other.cacheHitTokens,
+        reasoningTokens = reasoningTokens + other.reasoningTokens,
+        searchCalls = searchCalls + other.searchCalls,
+        fetchCalls = fetchCalls + other.fetchCalls,
+    )
+}
+
+/** 单次对话请求附加控制参数。 */
+data class AiTurnRequestOptions(
+    val requestTitle: Boolean = false,
+    val enableWebSearch: Boolean = true,
+)
+
+/** 通用对话消息（支持 Tool Calling、思维链回传、用户元信息与多模态/文件）。 */
 data class AiChatMessage(
     val role: AiChatRole,
     val content: String = "",
@@ -25,6 +88,10 @@ data class AiChatMessage(
     val toolCallId: String = "",
     val toolName: String = "",
     val images: List<AiImagePayload> = emptyList(),
+    val reasoning: String = "",
+    val reasoningSignature: String = "",
+    val latestReminder: String = "",
+    val files: List<AiFileAttachment> = emptyList(),
 )
 
 /** 传给模型的工具声明。 */
@@ -39,6 +106,11 @@ sealed interface AiChatTurnResult {
     data class Reply(
         val text: String,
         val toolCalls: List<AiToolCall> = emptyList(),
+        val reasoning: String = "",
+        val reasoningSignature: String = "",
+        val title: String = "",
+        val sources: List<AiSourceCitation> = emptyList(),
+        val usage: AiTokenUsage? = null,
     ) : AiChatTurnResult
 
     data class Failed(
@@ -72,6 +144,26 @@ interface AiChatPort {
         }
         return result
     }
+
+    /**
+     * 扩展流式对话入口：支持请求标题/搜索控制、思维链增量与服务端工具进度回调。
+     */
+    suspend fun streamTurn(
+        config: AiProviderConfig,
+        systemPrompt: String,
+        messages: List<AiChatMessage>,
+        tools: List<AiToolDefinition> = emptyList(),
+        options: AiTurnRequestOptions = AiTurnRequestOptions(),
+        onTextDelta: (String) -> Unit = {},
+        onReasoningDelta: (String) -> Unit = {},
+        onServerToolProgress: (String) -> Unit = {},
+    ): AiChatTurnResult = streamTurn(
+        config = config,
+        systemPrompt = systemPrompt,
+        messages = messages,
+        tools = tools,
+        onTextDelta = onTextDelta,
+    )
 }
 
 /** 待用户确认的写入操作状态。 */
@@ -80,6 +172,59 @@ enum class AssistantActionStatus {
     CONFIRMED,
     CANCELLED,
     FAILED,
+    UNDONE,
+}
+
+/** 确认操作执行后的可撤销快照。 */
+sealed interface AssistantUndoSnapshot {
+    data class DeleteAddedCourse(
+        val timetableId: Long,
+        val courseId: Long,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreCourse(
+        val course: Course,
+        val isDeletedCourse: Boolean = false,
+    ) : AssistantUndoSnapshot
+
+    data class DeleteAdjustment(
+        val timetableId: Long,
+        val operationGroupId: String,
+    ) : AssistantUndoSnapshot
+
+    data class DeleteAddedExam(
+        val examId: Long,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreExam(
+        val exam: Exam,
+        val expectedUpdatedAt: Long = 0L,
+        val isDeletedExam: Boolean = false,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreReminderSettings(
+        val prevEnabled: Boolean,
+        val prevLeadMinutes: Int,
+        val prevSkipHolidays: Boolean,
+        val courseKey: String = "",
+        val prevCourseEnabled: Boolean? = null,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreCalendarSettings(
+        val prevEnabled: Boolean,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreAutoSilent(
+        val prevMode: AutoSilentMode,
+        val prevSkipHolidays: Boolean,
+        val courseKey: String = "",
+        val prevCourseExempt: Boolean? = null,
+    ) : AssistantUndoSnapshot
+
+    data class RestoreTimetable(
+        val prevTimetableId: Long,
+        val prevTimetableName: String = "",
+    ) : AssistantUndoSnapshot
 }
 
 /** 待用户二次确认的本地数据库写入载荷。 */
@@ -143,6 +288,7 @@ sealed interface AssistantWritePayload {
         val location: String = "",
         val seat: String = "",
         val note: String = "",
+        val type: String = "",
     ) : AssistantWritePayload
 
     data class EditExam(
@@ -154,11 +300,39 @@ sealed interface AssistantWritePayload {
         val location: String = "",
         val seat: String = "",
         val note: String = "",
+        val type: String = "",
     ) : AssistantWritePayload
 
     data class DeleteExam(
         val examId: Long,
         val subject: String,
+    ) : AssistantWritePayload
+
+    data class SetReminder(
+        val enabled: Boolean? = null,
+        val leadMinutes: Int? = null,
+        val courseKey: String = "",
+        val courseName: String = "",
+        val courseEnabled: Boolean? = null,
+        val skipHolidays: Boolean? = null,
+    ) : AssistantWritePayload
+
+    data class SyncCalendar(
+        val enabled: Boolean = true,
+        val forceSync: Boolean = true,
+    ) : AssistantWritePayload
+
+    data class SetAutoSilent(
+        val mode: AutoSilentMode? = null,
+        val skipHolidays: Boolean? = null,
+        val courseKey: String = "",
+        val courseName: String = "",
+        val courseExempt: Boolean? = null,
+    ) : AssistantWritePayload
+
+    data class SwitchTimetable(
+        val timetableId: Long,
+        val timetableName: String,
     ) : AssistantWritePayload
 }
 
@@ -170,6 +344,7 @@ data class AssistantPendingAction(
     val payload: AssistantWritePayload,
     val status: AssistantActionStatus = AssistantActionStatus.PENDING,
     val resultMessage: String = "",
+    val undoSnapshot: AssistantUndoSnapshot? = null,
 )
 
 /** 一次工具执行摘要（供聊天界面折叠/标签展示）。 */
@@ -179,12 +354,24 @@ data class AssistantToolTrace(
     val success: Boolean,
 )
 
+/** 执行待确认操作并返回可撤销快照。 */
+data class AssistantActionExecutionResult(
+    val message: String,
+    val undoSnapshot: AssistantUndoSnapshot? = null,
+)
+
 /** AI 助理完成一轮用户对话后的输出。 */
 data class AssistantTurnOutput(
     val replyText: String,
     val toolTraces: List<AssistantToolTrace> = emptyList(),
     val pendingActions: List<AssistantPendingAction> = emptyList(),
     val errorMessage: String? = null,
+    val reasoning: String = "",
+    val reasoningSignature: String = "",
+    val generatedTitle: String = "",
+    val sources: List<AiSourceCitation> = emptyList(),
+    val usage: AiTokenUsage? = null,
+    val hitToolRoundLimit: Boolean = false,
 )
 
 /** 校园本地工具调用 AI 助理端口。 */
@@ -215,5 +402,34 @@ interface CampusAiAssistantPort {
         return output
     }
 
+    /**
+     * 扩展流式助理入口：支持文件附件、会话首轮标题请求、思考增量回调与按档案用量记账。
+     */
+    suspend fun sendMessageStreamEx(
+        config: AiProviderConfig,
+        profileId: String = "",
+        history: List<AiChatMessage>,
+        userText: String,
+        images: List<AiImagePayload> = emptyList(),
+        files: List<AiFileAttachment> = emptyList(),
+        requestTitle: Boolean = false,
+        onToolProgress: (String) -> Unit = {},
+        onTextDelta: (String) -> Unit = {},
+        onReasoningDelta: (String) -> Unit = {},
+    ): AssistantTurnOutput = sendMessageStream(
+        config = config,
+        history = history,
+        userText = userText,
+        images = images,
+        onToolProgress = onToolProgress,
+        onTextDelta = onTextDelta,
+    )
+
     suspend fun executePendingAction(action: AssistantPendingAction): Result<String>
+
+    suspend fun executePendingActionWithUndo(action: AssistantPendingAction): Result<AssistantActionExecutionResult> =
+        executePendingAction(action).map { AssistantActionExecutionResult(message = it) }
+
+    suspend fun undoPendingAction(action: AssistantPendingAction): Result<String> =
+        Result.failure(UnsupportedOperationException("当前操作不支持撤销"))
 }

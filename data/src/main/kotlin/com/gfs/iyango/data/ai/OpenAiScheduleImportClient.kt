@@ -10,6 +10,7 @@ import com.gfs.iyango.core.domain.AiModelInfo
 import com.gfs.iyango.core.domain.AiProviderConfig
 import com.gfs.iyango.core.domain.AiScheduleImportPort
 import com.gfs.iyango.core.domain.AiToolDefinition
+import com.gfs.iyango.core.domain.AiTurnRequestOptions
 import com.gfs.iyango.core.domain.DiagnosticLogPort
 import com.gfs.iyango.core.model.DiagnosticEvent
 import com.gfs.iyango.data.json.ScheduleJsonParser
@@ -57,6 +58,8 @@ internal fun interface AiHeaderStreamTransport {
         bodyJson: String,
         protocol: AiApiProtocol,
         onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+        onServerToolProgress: (String) -> Unit,
     ): AiChatTurnResult
 }
 
@@ -106,8 +109,8 @@ class OpenAiScheduleImportClient internal constructor(
         clock = clock,
         headerPostTransport = AiHeaderPostTransport(::defaultPost),
         headerGetTransport = AiHeaderGetTransport(::defaultGet),
-        headerStreamTransport = AiHeaderStreamTransport { url, headers, body, protocol, onTextDelta ->
-            defaultStreamPost(url, headers, body, protocol, onTextDelta)
+        headerStreamTransport = AiHeaderStreamTransport { url, headers, body, protocol, onTextDelta, onReasoningDelta, onServerToolProgress ->
+            defaultStreamPost(url, headers, body, protocol, onTextDelta, onReasoningDelta, onServerToolProgress)
         },
     )
 
@@ -191,6 +194,7 @@ class OpenAiScheduleImportClient internal constructor(
             systemPrompt = systemPrompt,
             messages = messages,
             tools = tools,
+            config = config,
         )
         val startedAt = clock.millis()
         try {
@@ -228,10 +232,30 @@ class OpenAiScheduleImportClient internal constructor(
         messages: List<AiChatMessage>,
         tools: List<AiToolDefinition>,
         onTextDelta: (String) -> Unit,
+    ): AiChatTurnResult = streamTurn(
+        config = config,
+        systemPrompt = systemPrompt,
+        messages = messages,
+        tools = tools,
+        options = AiTurnRequestOptions(),
+        onTextDelta = onTextDelta,
+        onReasoningDelta = {},
+        onServerToolProgress = {},
+    )
+
+    override suspend fun streamTurn(
+        config: AiProviderConfig,
+        systemPrompt: String,
+        messages: List<AiChatMessage>,
+        tools: List<AiToolDefinition>,
+        options: AiTurnRequestOptions,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+        onServerToolProgress: (String) -> Unit,
     ): AiChatTurnResult = withContext(Dispatchers.IO) {
         val streamTransport = headerStreamTransport
         if (streamTransport == null) {
-            return@withContext super.streamTurn(config, systemPrompt, messages, tools, onTextDelta)
+            return@withContext completeTurnWithOptions(config, systemPrompt, messages, tools, options, onTextDelta, onReasoningDelta)
         }
         val apiKey = config.apiKey.trim()
         val model = config.model.trim()
@@ -249,10 +273,22 @@ class OpenAiScheduleImportClient internal constructor(
             messages = messages,
             tools = tools,
             stream = true,
+            config = config,
+            options = options,
         )
         val startedAt = clock.millis()
         try {
-            when (val result = streamTransport.streamPost(url, headers, body, config.protocol, onTextDelta)) {
+            when (
+                val result = streamTransport.streamPost(
+                    url,
+                    headers,
+                    body,
+                    config.protocol,
+                    onTextDelta,
+                    onReasoningDelta,
+                    onServerToolProgress,
+                )
+            ) {
                 is AiChatTurnResult.Reply -> {
                     recordDiagnostic(
                         category = "ai_chat",
@@ -269,6 +305,66 @@ class OpenAiScheduleImportClient internal constructor(
                     AiChatTurnResult.Failed(sanitized)
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val msg = sanitizeError(error.message ?: "网络请求失败", apiKey)
+            recordDiagnostic("ai_chat", "FAILED", error.javaClass.simpleName, startedAt, msg)
+            AiChatTurnResult.Failed(msg)
+        }
+    }
+
+    private suspend fun completeTurnWithOptions(
+        config: AiProviderConfig,
+        systemPrompt: String,
+        messages: List<AiChatMessage>,
+        tools: List<AiToolDefinition>,
+        options: AiTurnRequestOptions,
+        onTextDelta: (String) -> Unit,
+        onReasoningDelta: (String) -> Unit,
+    ): AiChatTurnResult {
+        val apiKey = config.apiKey.trim()
+        val model = config.model.trim()
+        if (apiKey.isEmpty() || model.isEmpty()) {
+            return AiChatTurnResult.Failed("请先完整配置 AI 接口与 API Key")
+        }
+        val url = resolveEndpointUrl(config.baseUrl, config.protocol).getOrElse { error ->
+            return AiChatTurnResult.Failed(error.message ?: "接口地址无效")
+        }
+        val headers = buildAuthHeaders(config.protocol, apiKey)
+        val body = buildChatTurnRequestJson(
+            protocol = config.protocol,
+            model = model,
+            systemPrompt = systemPrompt,
+            messages = messages,
+            tools = tools,
+            stream = false,
+            config = config,
+            options = options,
+        )
+        val startedAt = clock.millis()
+        return try {
+            val response = headerPostTransport.post(url, headers, body)
+            if (response.code !in 200..299) {
+                val msg = mapHttpError(response.code, response.body, apiKey)
+                recordDiagnostic("ai_chat", "FAILED", "Http${response.code}", startedAt, msg)
+                return AiChatTurnResult.Failed(msg)
+            }
+            val parsed = parseChatTurnResponse(config.protocol, response.body)
+                ?: run {
+                    recordDiagnostic("ai_chat", "FAILED", "EmptyContent", startedAt, "模型未返回有效回复")
+                    return AiChatTurnResult.Failed("模型未返回有效内容，请重试")
+                }
+            if (parsed.reasoning.isNotEmpty()) onReasoningDelta(parsed.reasoning)
+            if (parsed.text.isNotEmpty()) onTextDelta(parsed.text)
+            recordDiagnostic(
+                category = "ai_chat",
+                outcome = "SUCCESS",
+                errorType = "",
+                startedAt = startedAt,
+                message = "protocol=${config.protocol.shortLabel} tools=${parsed.toolCalls.size}",
+            )
+            parsed
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -454,7 +550,15 @@ class OpenAiScheduleImportClient internal constructor(
         internal fun mapHttpError(statusCode: Int, responseBody: String, apiKey: String): String {
             val serverMessage = extractErrorMessage(responseBody, apiKey)
             return when (statusCode) {
+                400 -> if (serverMessage.contains("reasoning_content", ignoreCase = true)) {
+                    "思考内容回传失败，请切换快速模式重试（HTTP 400）"
+                } else if (serverMessage.isNotEmpty()) {
+                    "请求失败（HTTP 400）：$serverMessage"
+                } else {
+                    "请求失败（HTTP 400）"
+                }
                 401 -> "API Key 无效或未授权（HTTP 401）"
+                402 -> "余额不足，请先前往服务商平台充值（HTTP 402）"
                 403 -> "接口拒绝访问，请检查账号权限或额度（HTTP 403）"
                 404 -> "接口地址或模型名称不存在（HTTP 404）"
                 429 -> "请求过于频繁或额度不足（HTTP 429）"
@@ -511,6 +615,8 @@ class OpenAiScheduleImportClient internal constructor(
             bodyJson: String,
             protocol: AiApiProtocol,
             onTextDelta: (String) -> Unit,
+            onReasoningDelta: (String) -> Unit,
+            onServerToolProgress: (String) -> Unit,
         ): AiChatTurnResult = suspendCancellableCoroutine { continuation ->
             val builder = Request.Builder().url(url)
             headers.forEach { (name, value) -> builder.header(name, value) }
@@ -548,6 +654,9 @@ class OpenAiScheduleImportClient internal constructor(
                                 }
                                 return
                             }
+                            if (parsed.reasoning.isNotEmpty() && continuation.isActive) {
+                                onReasoningDelta(parsed.reasoning)
+                            }
                             if (parsed.text.isNotEmpty() && continuation.isActive) {
                                 onTextDelta(parsed.text)
                             }
@@ -562,6 +671,8 @@ class OpenAiScheduleImportClient internal constructor(
                                 protocol = protocol,
                                 isActive = { continuation.isActive },
                                 onTextDelta = onTextDelta,
+                                onReasoningDelta = onReasoningDelta,
+                                onServerToolProgress = onServerToolProgress,
                             )
                         }
                         if (continuation.isActive) {

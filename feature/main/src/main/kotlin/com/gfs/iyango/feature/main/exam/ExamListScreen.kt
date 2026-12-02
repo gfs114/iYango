@@ -16,6 +16,7 @@ import com.gfs.iyango.core.designsystem.component.GlassScaffold
 import com.gfs.iyango.core.designsystem.component.GlassTopBar
 import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -112,7 +113,7 @@ fun ExamListScreen(
     GlassScaffold(
         topBar = {
             GlassTopBar(
-                title = "考试安排",
+                title = "考试与倒计时",
                 navigationIcon = {
                     GlassTopBarIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -120,7 +121,7 @@ fun ExamListScreen(
                 },
                 actions = {
                     GlassTopBarIconButton(onClick = { editing = newExam(state.now.toLocalDate()) }) {
-                        Icon(Icons.Filled.Add, contentDescription = "新增考试")
+                        Icon(Icons.Filled.Add, contentDescription = "新增倒计时")
                     }
                 },
             )
@@ -159,13 +160,36 @@ fun ExamListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExamFilter.entries.forEach { filter ->
-                            LiquidFilterChip(
-                                selected = state.filter == filter,
-                                onClick = { viewModel.setFilter(filter) },
-                                label = { Text(filter.label) },
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExamFilter.entries.forEach { filter ->
+                                LiquidFilterChip(
+                                    selected = state.filter == filter,
+                                    onClick = { viewModel.setFilter(filter) },
+                                    label = { Text(filter.label) },
+                                )
+                            }
+                        }
+                        if (state.availableCategories.size > 1 || state.categoryFilter.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                LiquidFilterChip(
+                                    selected = state.categoryFilter.isEmpty(),
+                                    onClick = { viewModel.setCategoryFilter("") },
+                                    label = { Text("全部分类") },
+                                )
+                                state.availableCategories.forEach { cat ->
+                                    LiquidFilterChip(
+                                        selected = state.categoryFilter == cat,
+                                        onClick = { viewModel.setCategoryFilter(cat) },
+                                        label = { Text(cat) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -173,8 +197,8 @@ fun ExamListScreen(
                     item {
                         EmptyState(
                             icon = Icons.Filled.Add,
-                            title = if (state.filter == ExamFilter.ENDED) "暂无已结束考试" else "暂无考试安排",
-                            hint = "点右上角添加四六级、资格考试等个人安排",
+                            title = if (state.filter == ExamFilter.ENDED) "暂无已结束日程" else "暂无考试或倒计时",
+                            hint = "右上角添加考试、考级、报名截止或放假倒数日",
                             modifier = Modifier.fillParentMaxHeight(0.75f),
                         )
                     }
@@ -268,18 +292,29 @@ private fun ExamCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = buildString {
-                        append("地点：")
-                        append(exam.location.ifBlank { "待定" })
-                        append(" 座位：")
-                        append(exam.seat.ifBlank { "待定" })
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val isExamLike = Exam.isExamLikeCategory(exam.type)
+                if (isExamLike || exam.location.isNotBlank() || exam.seat.isNotBlank()) {
+                    Text(
+                        text = buildString {
+                            if (isExamLike) {
+                                append("地点：")
+                                append(exam.location.ifBlank { "待定" })
+                                append(" 座位：")
+                                append(exam.seat.ifBlank { "待定" })
+                            } else {
+                                if (exam.location.isNotBlank()) append(exam.location)
+                                if (exam.seat.isNotBlank()) {
+                                    if (isNotEmpty()) append(" ")
+                                    append("座位：").append(exam.seat)
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (exam.source == ExamSource.SCHOOL) {
                     Text(
                         text = "学校考试",
@@ -327,10 +362,16 @@ private fun ExamEditorSheet(
     var timeTarget by remember { mutableStateOf<TimeTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    val isExamLike = Exam.isExamLikeCategory(draft.type)
     LiquidModalBottomSheet(onDismissRequest = onDismiss) {
         Column {
             GlassOverlayHeader(
-                title = if (isNew) "新建考试" else "编辑考试",
+                title = when {
+                    isNew && isExamLike -> "新建考试"
+                    isNew -> "新建倒计时"
+                    isExamLike -> "编辑考试"
+                    else -> "编辑倒计时"
+                },
                 actions = {
                     GlassTopBarIconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = "关闭")
@@ -345,17 +386,31 @@ private fun ExamEditorSheet(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Exam.COUNTDOWN_CATEGORY_PRESETS.forEach { preset ->
+                        LiquidFilterChip(
+                            selected = draft.type == preset,
+                            onClick = { draft = draft.copy(type = preset) },
+                            label = { Text(preset) },
+                        )
+                    }
+                }
                 LiquidOutlinedTextField(
                     value = draft.subject,
                     onValueChange = { draft = draft.copy(subject = it.take(40)) },
-                    label = { Text("考试科目 *") },
+                    label = { Text(if (isExamLike) "科目或事项 *" else "事项名称 *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LiquidOutlinedTextField(
                     value = draft.type,
                     onValueChange = { draft = draft.copy(type = it.take(20)) },
-                    label = { Text("类型（期末/四六级/资格证等）") },
+                    label = { Text("分类") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -389,17 +444,19 @@ private fun ExamEditorSheet(
                 LiquidOutlinedTextField(
                     value = draft.location,
                     onValueChange = { draft = draft.copy(location = it.take(40)) },
-                    label = { Text("地点（未公布留空）") },
+                    label = { Text("地点") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LiquidOutlinedTextField(
-                    value = draft.seat,
-                    onValueChange = { draft = draft.copy(seat = it.take(20)) },
-                    label = { Text("座位号（未公布留空）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (isExamLike || draft.seat.isNotBlank()) {
+                    LiquidOutlinedTextField(
+                        value = draft.seat,
+                        onValueChange = { draft = draft.copy(seat = it.take(20)) },
+                        label = { Text("座位号") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 LiquidOutlinedTextField(
                     value = draft.note,
                     onValueChange = { draft = draft.copy(note = it.take(300)) },
@@ -439,14 +496,9 @@ private fun ExamEditorSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("删除考试", color = MaterialTheme.colorScheme.error)
+                        Text("删除", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                Text(
-                    text = "时刻未知时可只填日期；倒计时按自然日计算，不会虚构开考时间。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -539,9 +591,10 @@ private fun examScheduleText(exam: Exam): String {
     val times = when {
         exam.startTime.isNotBlank() && exam.endTime.isNotBlank() -> "${exam.startTime}-${exam.endTime}"
         exam.startTime.isNotBlank() -> "${exam.startTime} 开始"
-        else -> "时间待定"
+        Exam.isExamLikeCategory(exam.type) -> "时间待定"
+        else -> ""
     }
-    return "$span $times"
+    return listOf(span, times).filter { it.isNotBlank() }.joinToString(" ")
 }
 
 private fun String.toDateMillisOrNull(): Long? = runCatching {

@@ -70,8 +70,8 @@ data class AiProviderPreset(
                 id = "deepseek",
                 label = "DeepSeek",
                 baseUrl = "https://api.deepseek.com/v1",
-                defaultModel = "deepseek-chat",
-                supportsVision = false,
+                defaultModel = "deepseek-flash",
+                supportsVision = true,
             ),
             AiProviderPreset(
                 id = "openrouter",
@@ -347,6 +347,97 @@ data class AiModelInfo(
     val ownedBy: String = "",
 )
 
+/** 思考强度档位（用于支持思考模式的接口，例如 DeepSeek）。 */
+enum class AiReasoningEffort(
+    val wireValue: String,
+    val label: String,
+) {
+    LOW("low", "低"),
+    HIGH("high", "高"),
+    MAX("max", "极深"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): AiReasoningEffort =
+            entries.firstOrNull {
+                it.name.equals(raw?.trim(), ignoreCase = true) ||
+                    it.wireValue.equals(raw?.trim(), ignoreCase = true)
+            } ?: HIGH
+    }
+}
+
+/** DeepSeek 语音合成音色。 */
+enum class DeepSeekTtsVoice(
+    val voiceId: String,
+    val label: String,
+) {
+    STELLA("stella", "海星"),
+    TIDE("tide", "暗潮"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): DeepSeekTtsVoice =
+            entries.firstOrNull {
+                it.voiceId.equals(raw?.trim(), ignoreCase = true) ||
+                    it.name.equals(raw?.trim(), ignoreCase = true)
+            } ?: STELLA
+    }
+}
+
+/** 按数据类别控制发送给 AI 服务的本地校园数据范围。 */
+data class AiDataSharingConfig(
+    val shareSchedule: Boolean = true,
+    val shareGrades: Boolean = true,
+    val shareExams: Boolean = true,
+    val shareClassroom: Boolean = true,
+)
+
+/** 服务商扩展能力描述（由接口地址与配置推算）。 */
+data class AiProviderCapabilities(
+    val isDeepSeek: Boolean = false,
+    val isDeepSeekBeta: Boolean = false,
+    val supportsThinking: Boolean = false,
+    val supportsTitle: Boolean = false,
+    val supportsLatestReminder: Boolean = false,
+    val supportsWebSearch: Boolean = false,
+    val supportsReadUrl: Boolean = false,
+    val supportsFilesApi: Boolean = false,
+    val supportsDeepSeekAsr: Boolean = false,
+    val supportsDeepSeekTts: Boolean = false,
+    val supportsBalance: Boolean = false,
+    val supportsOpenAiSpeech: Boolean = false,
+) {
+    companion object {
+        val NONE = AiProviderCapabilities()
+
+        fun from(config: AiProviderConfig): AiProviderCapabilities {
+            val parsed = runCatching { java.net.URI(config.baseUrl.trim()) }.getOrNull()
+            val host = parsed?.host?.trim().orEmpty()
+            val path = parsed?.path?.trim().orEmpty()
+            val isDeepSeek = host.equals("api.deepseek.com", ignoreCase = true)
+            val isBeta = isDeepSeek && (
+                path.equals("/beta", ignoreCase = true) ||
+                    path.startsWith("/beta/", ignoreCase = true)
+                )
+            val isResponses = config.protocol == AiApiProtocol.OPENAI_RESPONSES
+            return AiProviderCapabilities(
+                isDeepSeek = isDeepSeek,
+                isDeepSeekBeta = isBeta,
+                supportsThinking = isDeepSeek,
+                supportsTitle = isDeepSeek,
+                supportsLatestReminder = isDeepSeek && !isResponses,
+                supportsWebSearch = isDeepSeek,
+                supportsReadUrl = isDeepSeek,
+                supportsFilesApi = isDeepSeek,
+                supportsDeepSeekAsr = isDeepSeek,
+                supportsDeepSeekTts = isDeepSeek,
+                supportsBalance = isDeepSeek,
+                supportsOpenAiSpeech = !isDeepSeek && config.speechApiEnabled && config.isConfigured,
+            )
+        }
+    }
+}
+
 /**
  * BYOK 模型接口配置；[apiKey] 仅经 Keystore 加密存储在本机，不进入设置备份或日志。
  */
@@ -355,6 +446,16 @@ data class AiProviderConfig(
     val model: String = DEFAULT_MODEL,
     val apiKey: String = "",
     val protocol: AiApiProtocol = AiApiProtocol.OPENAI_CHAT,
+    val thinkingEnabled: Boolean = true,
+    val reasoningEffort: AiReasoningEffort = AiReasoningEffort.HIGH,
+    val webSearchEnabled: Boolean = true,
+    val ttsVoice: String = DeepSeekTtsVoice.STELLA.voiceId,
+    val safetyCheckEnabled: Boolean = false,
+    val speechApiEnabled: Boolean = false,
+    val asrModel: String = "",
+    val ttsModel: String = "",
+    val openAiVoice: String = "alloy",
+    val dataSharing: AiDataSharingConfig = AiDataSharingConfig(),
 ) {
     val isConfigured: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()

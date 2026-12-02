@@ -4,17 +4,31 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gfs.iyango.core.domain.AiApiProtocol
+import com.gfs.iyango.core.domain.AiBalanceInfo
 import com.gfs.iyango.core.domain.AiConfigStorePort
+import com.gfs.iyango.core.domain.AiDataSharingConfig
+import com.gfs.iyango.core.domain.AiExtendedApiPort
 import com.gfs.iyango.core.domain.AiModelInfo
+import com.gfs.iyango.core.domain.AiMonthlyUsage
 import com.gfs.iyango.core.domain.AiProfilesSnapshot
+import com.gfs.iyango.core.domain.AiProviderCapabilities
 import com.gfs.iyango.core.domain.AiProviderConfig
 import com.gfs.iyango.core.domain.AiProviderPreset
 import com.gfs.iyango.core.domain.AiProviderProfile
+import com.gfs.iyango.core.domain.AiReasoningEffort
 import com.gfs.iyango.core.domain.AiScheduleImportPort
+import com.gfs.iyango.core.domain.AiUsageStorePort
+import com.gfs.iyango.core.domain.DeepSeekTtsVoice
+import com.gfs.iyango.core.domain.NoopAiExtendedApiPort
+import com.gfs.iyango.core.domain.NoopAiUsageStorePort
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.YearMonth
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -28,12 +42,35 @@ class AiConfigViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val aiConfigStore: AiConfigStorePort,
     private val aiImport: AiScheduleImportPort,
+    private val extendedApi: AiExtendedApiPort,
+    private val usageStore: AiUsageStorePort,
+    private val clock: Clock,
 ) : ViewModel() {
 
     constructor(
         aiConfigStore: AiConfigStorePort,
         aiImport: AiScheduleImportPort,
-    ) : this(SavedStateHandle(), aiConfigStore, aiImport)
+    ) : this(
+        savedStateHandle = SavedStateHandle(),
+        aiConfigStore = aiConfigStore,
+        aiImport = aiImport,
+        extendedApi = NoopAiExtendedApiPort,
+        usageStore = NoopAiUsageStorePort,
+        clock = Clock.systemDefaultZone(),
+    )
+
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        aiConfigStore: AiConfigStorePort,
+        aiImport: AiScheduleImportPort,
+    ) : this(
+        savedStateHandle = savedStateHandle,
+        aiConfigStore = aiConfigStore,
+        aiImport = aiImport,
+        extendedApi = NoopAiExtendedApiPort,
+        usageStore = NoopAiUsageStorePort,
+        clock = Clock.systemDefaultZone(),
+    )
 
     val profiles = MutableStateFlow<List<AiProviderProfile>>(listOf(AiProviderProfile()))
     val activeProfileId = MutableStateFlow(AiProviderProfile.DEFAULT_ID)
@@ -48,6 +85,22 @@ class AiConfigViewModel @Inject constructor(
     val apiKey = MutableStateFlow("")
     val configConfigured = MutableStateFlow(false)
 
+    val thinkingEnabled = MutableStateFlow(true)
+    val reasoningEffort = MutableStateFlow(AiReasoningEffort.HIGH)
+    val webSearchEnabled = MutableStateFlow(true)
+    val ttsVoice = MutableStateFlow(DeepSeekTtsVoice.STELLA.voiceId)
+    val safetyCheckEnabled = MutableStateFlow(false)
+    val speechApiEnabled = MutableStateFlow(false)
+    val asrModel = MutableStateFlow("")
+    val ttsModel = MutableStateFlow("")
+    val openAiVoice = MutableStateFlow("alloy")
+    val dataSharing = MutableStateFlow(AiDataSharingConfig())
+
+    val balanceInfo = MutableStateFlow<AiBalanceInfo?>(null)
+    val loadingBalance = MutableStateFlow(false)
+    val balanceError = MutableStateFlow<String?>(null)
+    val monthlyUsage = MutableStateFlow(AiMonthlyUsage())
+
     val testingConnection = MutableStateFlow(false)
     val connectionMessage = MutableStateFlow<String?>(null)
     val fetchingModels = MutableStateFlow(false)
@@ -56,6 +109,8 @@ class AiConfigViewModel @Inject constructor(
     val showProviderPicker = MutableStateFlow(false)
     val showAddProviderSheet = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+
+    private var usageObserverJob: Job? = null
 
     init {
         reload()
@@ -75,6 +130,7 @@ class AiConfigViewModel @Inject constructor(
                         if (matching != null) {
                             profileName.value = matching.name
                             applyLoadedConfig(matching.config)
+                            observeUsageFor(matching.id)
                         } else {
                             editingProfileId.value = null
                             applySnapshot(snapshot)
@@ -82,7 +138,10 @@ class AiConfigViewModel @Inject constructor(
                     }
                 }
                 .onFailure {
-                    runCatching { aiConfigStore.load() }.onSuccess(::applyLoadedConfig)
+                    runCatching { aiConfigStore.load() }.onSuccess {
+                        applyLoadedConfig(it)
+                        observeUsageFor(editingProfileId.value ?: activeProfileId.value)
+                    }
                 }
         }
     }
@@ -95,6 +154,7 @@ class AiConfigViewModel @Inject constructor(
         editingProfileId.value = target.id
         profileName.value = target.name
         applyLoadedConfig(target.config)
+        observeUsageFor(target.id)
     }
 
     fun closeProviderDetail() {
@@ -104,6 +164,7 @@ class AiConfigViewModel @Inject constructor(
         if (active != null) {
             profileName.value = active.name
             applyLoadedConfig(active.config)
+            observeUsageFor(active.id)
         }
     }
 
@@ -172,6 +233,9 @@ class AiConfigViewModel @Inject constructor(
                         editingProfileId.value = newProfile.id
                         profileName.value = newProfile.name
                         applyLoadedConfig(newProfile.config)
+                        observeUsageFor(newProfile.id)
+                    } else if (shouldActivate) {
+                        observeUsageFor(newProfile.id)
                     }
                     onCreated(newProfile.id)
                 }
@@ -306,6 +370,49 @@ class AiConfigViewModel @Inject constructor(
         availableModels.value = emptyList()
         showProviderPicker.value = false
         connectionMessage.value = null
+        balanceInfo.value = null
+        balanceError.value = null
+    }
+
+    fun refreshBalance() {
+        if (loadingBalance.value) return
+        val current = currentConfig()
+        if (!AiProviderCapabilities.from(current).supportsBalance) {
+            balanceError.value = "当前接口不支持余额查询"
+            return
+        }
+        if (current.apiKey.isBlank()) {
+            balanceError.value = "请先填写 API Key"
+            return
+        }
+        viewModelScope.launch {
+            loadingBalance.value = true
+            balanceError.value = null
+            extendedApi.fetchDeepSeekBalance(current.apiKey)
+                .onSuccess { info ->
+                    balanceInfo.value = info
+                }
+                .onFailure { failure ->
+                    balanceError.value = failure.message ?: "余额查询失败"
+                }
+            loadingBalance.value = false
+        }
+    }
+
+    fun clearMonthlyUsage() {
+        val targetId = editingProfileId.value ?: activeProfileId.value
+        val currentMonth = YearMonth.now(clock).toString()
+        viewModelScope.launch {
+            runCatching { usageStore.clearUsage(targetId) }
+                .onSuccess {
+                    monthlyUsage.value = AiMonthlyUsage(profileId = targetId, yearMonth = currentMonth)
+                }
+                .onFailure { error.value = it.message ?: "清零用量失败" }
+        }
+    }
+
+    fun updateDataSharing(transform: (AiDataSharingConfig) -> AiDataSharingConfig) {
+        dataSharing.value = transform(dataSharing.value)
     }
 
     fun openProviderPicker() {
@@ -445,7 +552,20 @@ class AiConfigViewModel @Inject constructor(
         availableModels.value = emptyList()
         showModelPicker.value = false
         showProviderPicker.value = false
+        balanceInfo.value = null
+        balanceError.value = null
         error.value = null
+    }
+
+    private fun observeUsageFor(profileId: String) {
+        val cleanId = profileId.trim().ifEmpty { AiProviderProfile.DEFAULT_ID }
+        val yearMonth = YearMonth.now(clock).toString()
+        usageObserverJob?.cancel()
+        usageObserverJob = viewModelScope.launch {
+            usageStore.observeMonthlyUsage(cleanId, yearMonth).collectLatest { usage ->
+                monthlyUsage.value = usage
+            }
+        }
     }
 
     private fun uniqueProfileName(base: String): String {
@@ -481,6 +601,7 @@ class AiConfigViewModel @Inject constructor(
         val active = snapshot.activeProfile
         profileName.value = active.name
         applyLoadedConfig(active.config)
+        observeUsageFor(active.id)
     }
 
     private fun applyLoadedConfig(loaded: AiProviderConfig) {
@@ -489,6 +610,16 @@ class AiConfigViewModel @Inject constructor(
         model.value = loaded.model
         apiKey.value = loaded.apiKey
         configConfigured.value = loaded.isConfigured
+        thinkingEnabled.value = loaded.thinkingEnabled
+        reasoningEffort.value = loaded.reasoningEffort
+        webSearchEnabled.value = loaded.webSearchEnabled
+        ttsVoice.value = loaded.ttsVoice
+        safetyCheckEnabled.value = loaded.safetyCheckEnabled
+        speechApiEnabled.value = loaded.speechApiEnabled
+        asrModel.value = loaded.asrModel
+        ttsModel.value = loaded.ttsModel
+        openAiVoice.value = loaded.openAiVoice
+        dataSharing.value = loaded.dataSharing
     }
 
     private fun currentConfig(): AiProviderConfig = AiProviderConfig(
@@ -496,5 +627,15 @@ class AiConfigViewModel @Inject constructor(
         model = model.value.trim(),
         apiKey = apiKey.value.trim(),
         protocol = protocol.value,
+        thinkingEnabled = thinkingEnabled.value,
+        reasoningEffort = reasoningEffort.value,
+        webSearchEnabled = webSearchEnabled.value,
+        ttsVoice = ttsVoice.value.trim().ifEmpty { DeepSeekTtsVoice.STELLA.voiceId },
+        safetyCheckEnabled = safetyCheckEnabled.value,
+        speechApiEnabled = speechApiEnabled.value,
+        asrModel = asrModel.value.trim(),
+        ttsModel = ttsModel.value.trim(),
+        openAiVoice = openAiVoice.value.trim().ifEmpty { "alloy" },
+        dataSharing = dataSharing.value,
     )
 }

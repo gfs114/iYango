@@ -39,8 +39,17 @@ object WakeUpScheduleParser {
             return ScheduleJsonParser.ParseResult(null, issues)
         }
 
-        val timeSlotsEl = parseJsonSafe(lines[0])
-        val configEl = parseJsonSafe(lines[1])
+        val firstThreeEls = listOf(parseJsonSafe(lines[0]), parseJsonSafe(lines[1]), parseJsonSafe(lines[2]))
+        val timeSlotsEl = firstThreeEls.firstOrNull { it is JsonArray }
+        val configEl = firstThreeEls
+            .filterIsInstance<JsonObject>()
+            .firstOrNull { obj ->
+                obj.containsKey("startDate") ||
+                    obj.containsKey("tableName") ||
+                    obj.containsKey("maxWeek") ||
+                    obj.containsKey("totalWeeks")
+            }
+            ?: firstThreeEls.firstOrNull { it is JsonObject }
         val defsEl = parseJsonSafe(lines[3])
         val itemsEl = parseJsonSafe(lines[4])
 
@@ -61,8 +70,7 @@ object WakeUpScheduleParser {
 
         val configObj = configEl as? JsonObject
         val tableName = configObj?.get("tableName")?.jsonPrimitive?.content?.trim().orEmpty()
-        val startDate = configObj?.get("startDate")?.jsonPrimitive?.content?.trim()
-            ?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
+        val startDate = normalizeWakeUpDate(configObj?.get("startDate")?.jsonPrimitive?.content)
         val maxWeek = (configObj?.get("maxWeek")?.jsonPrimitive?.intOrNull
             ?: configObj?.get("totalWeeks")?.jsonPrimitive?.intOrNull
             ?: 20).coerceIn(1, ScheduleJsonParser.MAX_WEEK)
@@ -338,6 +346,17 @@ object WakeUpScheduleParser {
     private fun findCol(headers: List<String>, vararg aliases: String): Int {
         val normAliases = aliases.map(::normalizeHeader)
         return headers.indexOfFirst { h -> normAliases.any { h == it || h.contains(it) } }
+    }
+
+    private fun normalizeWakeUpDate(raw: String?): String? {
+        val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val match = Regex("""^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$""").matchEntire(clean) ?: return null
+        val iso = "%s-%02d-%02d".format(
+            match.groupValues[1],
+            match.groupValues[2].toInt(),
+            match.groupValues[3].toInt(),
+        )
+        return iso.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
     }
 
     private fun parseDayOfWeek(raw: String): Int? {

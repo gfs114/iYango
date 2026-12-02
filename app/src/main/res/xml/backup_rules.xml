@@ -12,6 +12,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="iyango_credentials.xml" />
     <exclude domain="sharedpref" path="iyango_ai_config.xml" />
+    <exclude domain="sharedpref" path="iyango_ai_usage.xml" />
     <exclude domain="sharedpref" path="iyango_update_prefs.xml" />
     <exclude domain="sharedpref" path="widget_days.xml" />
     <exclude domain="sharedpref" path="reminder_plan.xml" />

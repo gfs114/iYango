@@ -1,22 +1,33 @@
 package com.gfs.iyango
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.gfs.iyango.core.domain.AiAssistantShareBus
+import com.gfs.iyango.core.domain.AiAssistantSharePayload
+import com.gfs.iyango.core.domain.AiFileAttachment
+import com.gfs.iyango.core.domain.AiImagePayload
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
+import com.gfs.iyango.core.domain.ScheduleShareCodec
+import com.gfs.iyango.core.domain.WakeUpInputKind
+import com.gfs.iyango.core.domain.WakeUpShareDetector
 import com.gfs.iyango.feature.main.IYangoMainApp
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
 import com.gfs.iyango.platform.android.LaunchIntents
 import com.gfs.iyango.platform.android.ReminderIntents
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -66,6 +77,47 @@ class MainActivity : ComponentActivity() {
             AndroidGradeNotificationPlatform.dismissNotification(this, gradeNotifId)
             intent?.removeExtra(AndroidGradeNotificationPlatform.EXTRA_NOTIFICATION_ID)
         }
+        val isShareToAi = intent?.component?.className?.endsWith("ShareToAiAssistantActivity") == true
+        if (isShareToAi) {
+            val sharedText = (intent?.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent?.getStringExtra(Intent.EXTRA_SUBJECT)).orEmpty().trim()
+            val streamUris = extractSharedStreamUris(intent)
+            intent?.action = null
+            intent?.data = null
+            intent?.removeExtra(Intent.EXTRA_TEXT)
+            intent?.removeExtra(Intent.EXTRA_SUBJECT)
+            intent?.removeExtra(Intent.EXTRA_STREAM)
+            lifecycleScope.launch(Dispatchers.IO) {
+                val images = mutableListOf<AiImagePayload>()
+                val files = mutableListOf<AiFileAttachment>()
+                for (uri in streamUris) {
+                    val mime = runCatching { contentResolver.getType(uri).orEmpty() }.getOrDefault("")
+                    val name = resolveDisplayName(uri, fallback = "")
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val isImage = mime.startsWith("image/") || ext in SHARE_IMAGE_EXTENSIONS
+                    if (isImage) {
+                        if (images.size < 3) {
+                            compressSharedImageUri(uri, name)?.let { images += it }
+                        }
+                    } else if (files.size < 3) {
+                        readSharedAiFile(uri, name, mime)?.let { files += it }
+                    }
+                }
+                if (sharedText.isNotEmpty() || images.isNotEmpty() || files.isNotEmpty()) {
+                    AiAssistantShareBus.offer(
+                        AiAssistantSharePayload(
+                            text = sharedText,
+                            images = images,
+                            files = files,
+                        ),
+                    )
+                    withContext(Dispatchers.Main) {
+                        pendingRoute.value = "aiassistant"
+                    }
+                }
+            }
+            return
+        }
         val externalUri = extractExternalScheduleUri(intent)
         if (externalUri != null) {
             intent?.action = null
@@ -73,13 +125,33 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val bytes = readCappedBytes(externalUri)
                 if (bytes != null) {
-                    val fileName = externalUri.lastPathSegment?.substringAfterLast('/') ?: "schedule"
+                    val fileName = resolveDisplayName(externalUri, fallback = "schedule")
                     ExternalScheduleImportBus.offer(ExternalScheduleImportPayload(fileName, bytes))
                     withContext(Dispatchers.Main) {
                         pendingRoute.value = "importexport"
                     }
                 }
             }
+            return
+        }
+        val sharedScheduleText = intent?.takeIf { it.action == Intent.ACTION_SEND }
+            ?.getStringExtra(Intent.EXTRA_TEXT)
+            ?.trim()
+            .orEmpty()
+        if (sharedScheduleText.isNotEmpty() &&
+            (ScheduleShareCodec.containsPotentialToken(sharedScheduleText) ||
+                WakeUpShareDetector.detect(sharedScheduleText) != WakeUpInputKind.OTHER)
+        ) {
+            intent?.action = null
+            intent?.removeExtra(Intent.EXTRA_TEXT)
+            ExternalScheduleImportBus.offer(
+                ExternalScheduleImportPayload(
+                    fileName = "shared.txt",
+                    bytes = ByteArray(0),
+                    rawSharedText = sharedScheduleText,
+                ),
+            )
+            pendingRoute.value = "importexport"
             return
         }
         val parsed = consumeExternalIntent(intent) ?: return
@@ -108,8 +180,131 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun readCappedBytes(uri: Uri): ByteArray? = runCatching {
-        val maxBytes = 5 * 1024 * 1024
+    private fun extractSharedStreamUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        return when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(extractSingleStreamUri(intent))
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!list.isNullOrEmpty()) {
+                    list
+                } else {
+                    val clip = intent.clipData ?: return emptyList()
+                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it)?.uri }
+                }
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun extractSingleStreamUri(intent: Intent): Uri? {
+        @Suppress("DEPRECATION")
+        val extraStream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        }
+        return extraStream ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    }
+
+    private fun resolveDisplayName(uri: Uri, fallback: String): String {
+        val queried = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.trim() else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull().orEmpty()
+        return queried.ifBlank {
+            uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { fallback }
+        }
+    }
+
+    private fun readSharedAiFile(uri: Uri, resolvedName: String, resolvedMime: String): AiFileAttachment? {
+        val name = resolvedName.ifBlank { "document.txt" }
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val effectiveMime = resolvedMime.ifBlank { guessAiMime(ext) }
+        val supported = ext in SHARE_FILE_EXTENSIONS ||
+            effectiveMime.startsWith("text/") ||
+            effectiveMime in SHARE_DOC_MIMES
+        if (!supported) return null
+        val bytes = readCappedBytes(uri, maxBytes = 10 * 1024 * 1024) ?: return null
+        if (bytes.isEmpty()) return null
+        return AiFileAttachment(
+            localName = name,
+            mimeType = effectiveMime,
+            bytes = bytes,
+            sizeBytes = bytes.size.toLong(),
+        )
+    }
+
+    private fun guessAiMime(ext: String): String = when (ext) {
+        "pdf" -> "application/pdf"
+        "doc" -> "application/msword"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "ppt" -> "application/vnd.ms-powerpoint"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "xls" -> "application/vnd.ms-excel"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "csv" -> "text/csv"
+        "json" -> "application/json"
+        "md" -> "text/markdown"
+        else -> "text/plain"
+    }
+
+    private fun compressSharedImageUri(uri: Uri, resolvedName: String = ""): AiImagePayload? = runCatching {
+        val raw = readCappedBytes(uri, maxBytes = 24 * 1024 * 1024) ?: return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val maxDim = 1600
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        val sampled = BitmapFactory.decodeByteArray(
+            raw,
+            0,
+            raw.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: return@runCatching null
+        val scaled = try {
+            val maxSide = maxOf(sampled.width, sampled.height)
+            if (maxSide > maxDim) {
+                val ratio = maxDim.toFloat() / maxSide
+                val w = (sampled.width * ratio).toInt().coerceAtLeast(1)
+                val h = (sampled.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(sampled, w, h, true).also {
+                    if (it !== sampled) sampled.recycle()
+                }
+            } else {
+                sampled
+            }
+        } catch (t: Throwable) {
+            sampled.recycle()
+            throw t
+        }
+        val jpegBytes = try {
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.toByteArray()
+        } finally {
+            scaled.recycle()
+        }
+        if (jpegBytes.isEmpty() || jpegBytes.size > 4 * 1024 * 1024) return@runCatching null
+        val name = resolvedName.ifBlank { uri.lastPathSegment.orEmpty().substringAfterLast('/') }
+        AiImagePayload(bytes = jpegBytes, mimeType = "image/jpeg", displayName = name)
+    }.getOrNull()
+
+    private fun readCappedBytes(uri: Uri, maxBytes: Int = 5 * 1024 * 1024): ByteArray? = runCatching {
         contentResolver.openInputStream(uri)?.use { stream ->
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(8192)
@@ -132,6 +327,22 @@ class MainActivity : ComponentActivity() {
     )
 
     companion object {
+        private val SHARE_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+        private val SHARE_FILE_EXTENSIONS = setOf(
+            "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
+            "txt", "md", "csv", "json", "epub", "mobi",
+        )
+        private val SHARE_DOC_MIMES = setOf(
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/json",
+        )
+
         /** 解析并消费外部入口 Intent；白名单外 URI/Extra 均丢弃，并在消费后清除防止旋转重放。 */
         internal fun consumeExternalIntent(intent: Intent?): ParsedExternalTarget? {
             if (intent == null) return null

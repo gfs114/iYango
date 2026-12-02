@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:description="This app manages college class schedules, multiple timetables, and exam or custom countdowns.
+
+Operational Patterns:
+- Call 'listTimetables' to inspect all stored timetables and identify the currently active timetable ID.
+- Call 'getDaySchedule' with a YYYY-MM-DD date string (or omit for today) to inspect effective classes for that day.
+- Call 'getNextClass' to find the next upcoming or ongoing class within the next 7 days.
+- Call 'getUpcomingCountdowns' to inspect upcoming exams and countdown events within the requested day horizon.
+
+Constraints:
+- Read-only access only: do not attempt to modify schedules or request account credentials or grades."
+    appfn:displayDescription="@string/app_functions_display_description" />

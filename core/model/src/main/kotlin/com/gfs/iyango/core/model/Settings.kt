@@ -275,6 +275,43 @@ enum class DayPeriod(val slotKey: String, val label: String, val hoursLabel: Str
     NIGHT("period_night", "深夜", "21:00–05:59"),
 }
 
+/** 本地 AI 校园档案记忆（静态段注入提示词，用户可随时编辑或清空）。 */
+data class AiCampusProfile(
+    val campus: String = "",
+    val major: String = "",
+    val targetGpa: String = "",
+    val preferredBuildings: String = "",
+    val note: String = "",
+) {
+    val isEmpty: Boolean
+        get() = campus.isBlank() &&
+            major.isBlank() &&
+            targetGpa.isBlank() &&
+            preferredBuildings.isBlank() &&
+            note.isBlank()
+
+    fun sanitized(): AiCampusProfile = copy(
+        campus = campus.trim().take(40),
+        major = major.trim().take(40),
+        targetGpa = targetGpa.trim().take(20),
+        preferredBuildings = preferredBuildings.trim().take(60),
+        note = note.trim().take(200),
+    )
+}
+
+/** 用户自定义 AI 快捷指令模板。 */
+data class AiCustomShortcut(
+    val id: String = "",
+    val label: String = "",
+    val prompt: String = "",
+) {
+    fun sanitized(): AiCustomShortcut = copy(
+        id = id.trim().take(40),
+        label = label.trim().take(16),
+        prompt = prompt.trim().take(300),
+    )
+}
+
 /** 应用级个性化偏好（不含主题，主题见 ThemeSettings）。 */
 data class AppPreferences(
     val version: Int = 1,
@@ -346,6 +383,14 @@ data class AppPreferences(
     val partnerTimetableId: Long = 0L,
     /** 双人课表对照称呼（默认 "TA"）。 */
     val partnerLabel: String = "TA",
+    /** 本机校园档案偏好（静态注入 AI 提示词）。 */
+    val aiCampusProfile: AiCampusProfile = AiCampusProfile(),
+    /** 用户自定义 AI 快捷指令模板（最多 12 条）。 */
+    val aiCustomShortcuts: List<AiCustomShortcut> = emptyList(),
+    /** AI 语音朗读倍速（1.0 / 1.25 / 1.5）。 */
+    val aiVoiceSpeechRate: Float = 1.0f,
+    /** AI 语音输入开口后持续静音自动停止发送。 */
+    val aiVoiceAutoStopOnSilence: Boolean = true,
 ) {
     fun sanitized(): AppPreferences = copy(
         defaultStartTab = defaultStartTab.coerceIn(0, 3),
@@ -380,10 +425,22 @@ data class AppPreferences(
             .take(MAX_PINNED_BUILDINGS),
         partnerTimetableId = partnerTimetableId.coerceAtLeast(0L),
         partnerLabel = partnerLabel.trim().take(12).ifEmpty { "TA" },
+        aiCampusProfile = aiCampusProfile.sanitized(),
+        aiCustomShortcuts = aiCustomShortcuts
+            .map { it.sanitized() }
+            .filter { it.label.isNotEmpty() && it.prompt.isNotEmpty() }
+            .distinctBy { it.id.ifEmpty { it.label } }
+            .take(MAX_AI_CUSTOM_SHORTCUTS),
+        aiVoiceSpeechRate = when {
+            kotlin.math.abs(aiVoiceSpeechRate - 1.25f) < 0.05f -> 1.25f
+            kotlin.math.abs(aiVoiceSpeechRate - 1.5f) < 0.05f -> 1.5f
+            else -> 1.0f
+        },
     )
 
     companion object {
         const val MAX_PINNED_BUILDINGS = 8
+        const val MAX_AI_CUSTOM_SHORTCUTS = 12
     }
 }
 

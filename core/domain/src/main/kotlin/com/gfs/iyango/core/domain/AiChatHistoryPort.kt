@@ -24,12 +24,17 @@ data class PersistedAiChatMessage(
     val isError: Boolean = false,
     val imageCount: Int = 0,
     val createdAt: Long,
+    val reasoning: String = "",
+    val reasoningSignature: String = "",
+    val sources: List<AiSourceCitation> = emptyList(),
+    val latestReminder: String = "",
 )
 
 /** AI 助理本地多会话持久化端口。 */
 interface AiChatHistoryPort {
     fun observeSessions(): Flow<List<AiChatSessionSummary>>
     fun observeMessages(sessionId: String): Flow<List<PersistedAiChatMessage>>
+    suspend fun searchSessions(query: String): List<AiChatSessionSummary> = emptyList()
     suspend fun createSession(title: String = "新对话"): AiChatSessionSummary
     suspend fun renameSession(sessionId: String, title: String)
     suspend fun appendMessage(message: PersistedAiChatMessage)
@@ -39,6 +44,16 @@ interface AiChatHistoryPort {
         status: AssistantActionStatus,
         resultMessage: String,
     )
+    suspend fun updateAction(
+        messageId: String,
+        actionId: String,
+        status: AssistantActionStatus,
+        resultMessage: String,
+        undoSnapshot: AssistantUndoSnapshot? = null,
+    ) {
+        updateActionStatus(messageId, actionId, status, resultMessage)
+    }
+    suspend fun deleteMessagesFrom(sessionId: String, fromMessageId: String) {}
     suspend fun clearSessionMessages(sessionId: String)
     suspend fun deleteSession(sessionId: String)
 }
@@ -51,6 +66,19 @@ class InMemoryAiChatHistoryPort : AiChatHistoryPort {
 
     override fun observeSessions(): Flow<List<AiChatSessionSummary>> =
         sessionsState.map { list -> list.sortedByDescending { it.updatedAt } }
+
+    override suspend fun searchSessions(query: String): List<AiChatSessionSummary> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return sessionsState.value.sortedByDescending { it.updatedAt }
+        return sessionsState.value
+            .filter { summary ->
+                summary.title.contains(clean, ignoreCase = true) ||
+                    messagesState.value.any { msg ->
+                        msg.sessionId == summary.id && msg.text.contains(clean, ignoreCase = true)
+                    }
+            }
+            .sortedByDescending { it.updatedAt }
+    }
 
     override fun observeMessages(sessionId: String): Flow<List<PersistedAiChatMessage>> =
         messagesState.map { list ->
@@ -95,13 +123,45 @@ class InMemoryAiChatHistoryPort : AiChatHistoryPort {
         status: AssistantActionStatus,
         resultMessage: String,
     ) {
+        updateAction(messageId, actionId, status, resultMessage, null)
+    }
+
+    override suspend fun updateAction(
+        messageId: String,
+        actionId: String,
+        status: AssistantActionStatus,
+        resultMessage: String,
+        undoSnapshot: AssistantUndoSnapshot?,
+    ) {
         messagesState.value = messagesState.value.map { msg ->
             if (msg.id != messageId) msg
             else msg.copy(
                 pendingActions = msg.pendingActions.map { act ->
-                    if (act.id == actionId) act.copy(status = status, resultMessage = resultMessage) else act
+                    if (act.id == actionId) {
+                        act.copy(
+                            status = status,
+                            resultMessage = resultMessage,
+                            undoSnapshot = undoSnapshot,
+                        )
+                    } else {
+                        act
+                    }
                 },
             )
+        }
+    }
+
+    override suspend fun deleteMessagesFrom(sessionId: String, fromMessageId: String) {
+        val ordered = messagesState.value
+            .filter { it.sessionId == sessionId }
+            .sortedBy { it.createdAt }
+        val idx = ordered.indexOfFirst { it.id == fromMessageId }
+        if (idx < 0) return
+        val idsToRemove = ordered.drop(idx).map { it.id }.toSet()
+        messagesState.value = messagesState.value.filterNot { it.sessionId == sessionId && it.id in idsToRemove }
+        val remaining = messagesState.value.count { it.sessionId == sessionId }
+        sessionsState.value = sessionsState.value.map {
+            if (it.id == sessionId) it.copy(messageCount = remaining) else it
         }
     }
 

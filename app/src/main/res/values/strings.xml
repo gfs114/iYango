@@ -13,8 +13,8 @@
     <string name="widget_week_description">整周课表网格，可上下滚动与前后翻周</string>
     <string name="widget_next_pill_label">下一节课胶囊</string>
     <string name="widget_next_pill_description">液态玻璃胶囊样式，一眼查看下一节课、教室与倒计时</string>
-    <string name="widget_exam_countdown_label">考试倒计时</string>
-    <string name="widget_exam_countdown_description">液态玻璃卡片，实时展示近期考试倒计时与考场座位</string>
+    <string name="widget_exam_countdown_label">考试与倒计时</string>
+    <string name="widget_exam_countdown_description">展示近期考试与自定义倒计时</string>
 
     <string name="widget_preview_header">下一节</string>
     <string name="widget_empty_title">暂无课程</string>
@@ -31,6 +31,11 @@
     <string name="shortcut_grades_long">成绩</string>
     <string name="shortcut_mine_short">我的</string>
     <string name="shortcut_mine_long">我的</string>
+    <string name="shortcut_ai_short">AI 助理</string>
+    <string name="shortcut_ai_long">AI 助理</string>
 
     <string name="qs_tile_next_class_label">下节课</string>
+    <string name="qs_tile_ai_assistant_label">AI 助理</string>
+    <string name="share_to_ai_assistant_label">发给 AI 助理</string>
+    <string name="app_functions_display_description">查询 iYango 中的今日课表、下一节课、近期考试倒计时与课表列表</string>
 </resources>

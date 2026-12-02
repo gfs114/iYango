@@ -356,23 +356,29 @@ object WidgetPresentation {
                     else -> ExamCountdown.label(exam, now)
                 }
                 val isUrgent = phase == ExamPhase.IN_PROGRESS || (days != null && days <= 3L)
+                val isExamLike = Exam.isExamLikeCategory(exam.type)
                 val datePart = startDate?.let { "${it.monthValue}/${it.dayOfMonth}" } ?: exam.date.ifBlank { "日期待定" }
                 val timePart = if (exam.startTime.isNotBlank() && exam.endTime.isNotBlank()) {
                     "${exam.startTime}-${exam.endTime}"
                 } else if (exam.startTime.isNotBlank()) {
                     exam.startTime
                 } else {
-                    "时间待定"
+                    ""
                 }
                 val loc = listOfNotNull(
                     exam.location.takeIf { it.isNotBlank() },
                     exam.seat.takeIf { it.isNotBlank() }?.let { "${it}号座" },
-                ).joinToString(" · ")
+                ).joinToString(" ")
+                val resolvedLocation = when {
+                    loc.isNotBlank() -> loc
+                    isExamLike -> "考场待定"
+                    else -> exam.type.ifBlank { exam.note.trim().take(12) }
+                }
                 ExamWidgetItem(
-                    title = exam.subject.ifBlank { "未命名考试" },
+                    title = exam.subject.ifBlank { if (isExamLike) "未命名考试" else "未命名倒计时" },
                     countdownChip = badge,
-                    dateTimeText = "$datePart $timePart",
-                    locationText = loc.ifBlank { "考场待定" },
+                    dateTimeText = listOf(datePart, timePart).filter { it.isNotBlank() }.joinToString(" "),
+                    locationText = resolvedLocation,
                     isUrgent = isUrgent,
                 )
             }

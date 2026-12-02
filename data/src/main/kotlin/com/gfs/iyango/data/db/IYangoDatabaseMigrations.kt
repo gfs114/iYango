@@ -135,6 +135,15 @@ object IYangoDatabaseMigrations {
         }
     }
 
+    /**
+     * v8 → v9：为 `ai_chat_message` 增加思维链回传、引用来源与 `latestReminder` 列。
+     */
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V9_AI_CHAT_COLUMNS.forEach(db::execSQL)
+        }
+    }
+
     /** 全部迁移，按版本顺序排列；生产构建一次性注册，Room 自行择路。 */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -144,6 +153,7 @@ object IYangoDatabaseMigrations {
         MIGRATION_5_6,
         MIGRATION_6_7,
         MIGRATION_7_8,
+        MIGRATION_8_9,
     )
 
     /** v2 course 表建表 SQL（与 data/schemas/…/2.json 的 createSql 逐字一致）。 */
@@ -502,5 +512,12 @@ object IYangoDatabaseMigrations {
             "ON `ai_chat_message` (`sessionId`)",
         "CREATE INDEX IF NOT EXISTS `index_ai_chat_message_createdAt` " +
             "ON `ai_chat_message` (`createdAt`)",
+    )
+
+    private val V9_AI_CHAT_COLUMNS: List<String> = listOf(
+        "ALTER TABLE `ai_chat_message` ADD COLUMN `reasoningText` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `ai_chat_message` ADD COLUMN `reasoningSignature` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `ai_chat_message` ADD COLUMN `sourcesJson` TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE `ai_chat_message` ADD COLUMN `latestReminder` TEXT NOT NULL DEFAULT ''",
     )
 }

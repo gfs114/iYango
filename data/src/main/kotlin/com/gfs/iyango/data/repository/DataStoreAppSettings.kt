@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.gfs.iyango.core.domain.AppSettingsPort
+import com.gfs.iyango.core.model.AiCampusProfile
+import com.gfs.iyango.core.model.AiCustomShortcut
 import com.gfs.iyango.core.model.AppPreferences
 import com.gfs.iyango.core.model.BingWallpaperTarget
 import com.gfs.iyango.core.model.CalendarSettings
@@ -368,6 +370,54 @@ class DataStoreAppSettings internal constructor(
     }
 
     @Serializable
+    internal data class AiCampusProfileDto(
+        val campus: String = "",
+        val major: String = "",
+        val targetGpa: String = "",
+        val preferredBuildings: String = "",
+        val note: String = "",
+    ) {
+        fun toModel(): AiCampusProfile = AiCampusProfile(
+            campus = campus,
+            major = major,
+            targetGpa = targetGpa,
+            preferredBuildings = preferredBuildings,
+            note = note,
+        )
+
+        companion object {
+            fun fromModel(model: AiCampusProfile): AiCampusProfileDto = AiCampusProfileDto(
+                campus = model.campus,
+                major = model.major,
+                targetGpa = model.targetGpa,
+                preferredBuildings = model.preferredBuildings,
+                note = model.note,
+            )
+        }
+    }
+
+    @Serializable
+    internal data class AiCustomShortcutDto(
+        val id: String = "",
+        val label: String = "",
+        val prompt: String = "",
+    ) {
+        fun toModel(): AiCustomShortcut = AiCustomShortcut(
+            id = id,
+            label = label,
+            prompt = prompt,
+        )
+
+        companion object {
+            fun fromModel(model: AiCustomShortcut): AiCustomShortcutDto = AiCustomShortcutDto(
+                id = model.id,
+                label = model.label,
+                prompt = model.prompt,
+            )
+        }
+    }
+
+    @Serializable
     internal data class AppPreferencesDto(
         val version: Int = 1,
         val defaultStartTab: Int = 0,
@@ -408,6 +458,10 @@ class DataStoreAppSettings internal constructor(
         val pinnedClassroomBuildings: List<PinnedBuildingDto> = emptyList(),
         val partnerTimetableId: Long = 0L,
         val partnerLabel: String = "TA",
+        val aiCampusProfile: AiCampusProfileDto = AiCampusProfileDto(),
+        val aiCustomShortcuts: List<AiCustomShortcutDto> = emptyList(),
+        val aiVoiceSpeechRate: Float = 1.0f,
+        val aiVoiceAutoStopOnSilence: Boolean = true,
     ) {
         fun toModel(): AppPreferences = AppPreferences(
             version = version,
@@ -452,6 +506,10 @@ class DataStoreAppSettings internal constructor(
             pinnedClassroomBuildings = pinnedClassroomBuildings.map { it.toModel() },
             partnerTimetableId = partnerTimetableId,
             partnerLabel = partnerLabel,
+            aiCampusProfile = aiCampusProfile.toModel(),
+            aiCustomShortcuts = aiCustomShortcuts.map { it.toModel() },
+            aiVoiceSpeechRate = aiVoiceSpeechRate,
+            aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence,
         ).sanitized()
     }
 }
@@ -570,4 +628,10 @@ private fun AppPreferences.toDto(): DataStoreAppSettings.AppPreferencesDto =
         },
         partnerTimetableId = partnerTimetableId,
         partnerLabel = partnerLabel,
+        aiCampusProfile = DataStoreAppSettings.AiCampusProfileDto.fromModel(aiCampusProfile),
+        aiCustomShortcuts = aiCustomShortcuts.map {
+            DataStoreAppSettings.AiCustomShortcutDto.fromModel(it)
+        },
+        aiVoiceSpeechRate = aiVoiceSpeechRate,
+        aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence,
     )

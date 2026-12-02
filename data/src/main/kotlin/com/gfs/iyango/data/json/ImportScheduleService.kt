@@ -170,8 +170,9 @@ class ImportScheduleService @Inject constructor(
     private fun looksLikeWakeUp(trimmed: String): Boolean {
         val lines = trimmed.split(Regex("\r?\n")).map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.size < 5) return false
-        return lines[0].startsWith("[") &&
-            lines[1].startsWith("{") &&
+        val firstThree = lines.take(3)
+        return firstThree.any { it.startsWith("{") } &&
+            firstThree.any { it.startsWith("[") } &&
             lines[3].startsWith("[") &&
             lines[4].startsWith("[")
     }

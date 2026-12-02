@@ -110,6 +110,7 @@ fun ImportExportScreen(
     val doneMessage by viewModel.doneMessage.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val wakeUpTokenGuidance by viewModel.wakeUpTokenGuidance.collectAsStateWithLifecycle()
 
     // SAF：导出创建文件。回调只登记目标 Uri，实际写入由下方 LaunchedEffect 在 IO 线程执行。
     var exportTargetUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -168,7 +169,7 @@ fun ImportExportScreen(
         if (externalPayload != null) {
             val consumed = ExternalScheduleImportBus.consume()
             if (consumed != null) {
-                viewModel.readFile(consumed.bytes)
+                viewModel.handleExternalPayload(consumed)
             }
         }
     }
@@ -420,7 +421,7 @@ fun ImportExportScreen(
                         onValueChange = { importCodeInput = it },
                         minLines = 3,
                         maxLines = 6,
-                        placeholder = { Text("IYANGO-TT1:...") },
+                        placeholder = { Text("粘贴 iYango 口令或 WakeUp 导出文本") },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LiquidOutlinedButton(
@@ -456,6 +457,35 @@ fun ImportExportScreen(
                 qrGalleryLauncher.launch("image/*")
             },
             onDismiss = { showQrScanner = false },
+        )
+    }
+
+    if (wakeUpTokenGuidance) {
+        LiquidAlertDialog(
+            onDismissRequest = viewModel::dismissWakeUpTokenGuidance,
+            title = { Text("导入 WakeUp 课表", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text("WakeUp 云端短口令仅限 WakeUp 客户端读取；可在 WakeUp 中导出 .wakeup_schedule 文件分享导入，或直接截图课表交由 AI 识别导入。")
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissWakeUpTokenGuidance()
+                            onOpenAiImport()
+                        },
+                    ) { Text("截图给 AI 导入") }
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissWakeUpTokenGuidance()
+                            importLauncher.launch(arrayOf("*/*"))
+                        },
+                    ) { Text("选择文件") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissWakeUpTokenGuidance) { Text("取消") }
+            },
         )
     }
 }

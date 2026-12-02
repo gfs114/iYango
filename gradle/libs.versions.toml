@@ -30,6 +30,7 @@ backdrop = "2.0.1"
 media3 = "1.11.1"
 zxingCore = "3.5.3"
 camerax = "1.4.2"
+appfunctions = "1.0.0"
 
 [libraries]
 # AndroidX 基础
@@ -87,6 +88,8 @@ androidx-camera-core = { group = "androidx.camera", name = "camera-core", versio
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version.ref = "appfunctions" }
+androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version.ref = "appfunctions" }
 
 # 测试
 junit = { group = "junit", name = "junit", version.ref = "junit" }

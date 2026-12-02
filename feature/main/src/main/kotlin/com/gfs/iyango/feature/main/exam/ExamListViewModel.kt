@@ -36,16 +36,18 @@ enum class ExamFilter(val label: String) {
     ENDED("已结束"),
 }
 
-/** 考试列表状态（E01）。 */
+/** 考试与倒计时列表状态（E01）。 */
 data class ExamListUiState(
     val filter: ExamFilter = ExamFilter.UPCOMING,
+    val categoryFilter: String = "",
+    val availableCategories: List<String> = emptyList(),
     val exams: List<Exam> = emptyList(),
     val now: LocalDateTime = LocalDateTime.now(),
     val message: String = "",
 )
 
 /**
- * 考试列表 ViewModel：全部考试按近期/全部/已结束分组，30 秒重算倒计时，
+ * 考试与倒计时列表 ViewModel：按近期/全部/已结束及分类过滤，30 秒重算倒计时，
  * 下拉刷新走 F05 协调器（学校考试导入未接入时与本地一致）。
  */
 @HiltViewModel
@@ -56,6 +58,7 @@ class ExamListViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ExamFilter.UPCOMING)
+    private val categoryFilter = MutableStateFlow("")
     private val message = MutableStateFlow("")
     private val manualRefreshing = MutableStateFlow(false)
     private val manualRefreshTick = MutableStateFlow(0L)
@@ -78,12 +81,17 @@ class ExamListViewModel @Inject constructor(
     val state: StateFlow<ExamListUiState> = combine(
         repository.observeAll(),
         filter,
+        categoryFilter,
         message,
         tick,
-    ) { all, selected, text, now ->
+    ) { all, selected, selectedCategory, text, now ->
+        val categories = all.map { it.type.trim().ifBlank { "考试" } }.distinct()
+        val resolvedCategory = selectedCategory.takeIf { it.isNotEmpty() && it in categories }.orEmpty()
         ExamListUiState(
             filter = selected,
-            exams = arrange(all, selected, now),
+            categoryFilter = resolvedCategory,
+            availableCategories = categories,
+            exams = arrange(all, selected, resolvedCategory, now),
             now = now,
             message = text,
         )
@@ -93,6 +101,10 @@ class ExamListViewModel @Inject constructor(
 
     fun setFilter(value: ExamFilter) {
         filter.value = value
+    }
+
+    fun setCategoryFilter(category: String) {
+        categoryFilter.value = category.trim()
     }
 
     fun clearMessage() {
@@ -160,16 +172,26 @@ class ExamListViewModel @Inject constructor(
     fun delete(id: Long) {
         viewModelScope.launch {
             runCatching { repository.delete(id) }
-                .onSuccess { message.value = "已删除考试" }
+                .onSuccess { message.value = "已删除" }
                 .onFailure { message.value = it.message ?: "删除失败" }
         }
     }
 
-    private fun arrange(all: List<Exam>, selected: ExamFilter, now: LocalDateTime): List<Exam> {
-        val upcoming = all
+    private fun arrange(
+        all: List<Exam>,
+        selected: ExamFilter,
+        category: String,
+        now: LocalDateTime,
+    ): List<Exam> {
+        val scoped = if (category.isEmpty()) {
+            all
+        } else {
+            all.filter { (it.type.trim().ifBlank { "考试" }) == category }
+        }
+        val upcoming = scoped
             .filter { ExamCountdown.phase(it, now) == ExamPhase.UPCOMING || ExamCountdown.phase(it, now) == ExamPhase.IN_PROGRESS }
             .sortedWith(compareBy({ it.date }, { it.startTime }))
-        val ended = all
+        val ended = scoped
             .filter { it !in upcoming }
             .sortedByDescending { it.date }
         return when (selected) {

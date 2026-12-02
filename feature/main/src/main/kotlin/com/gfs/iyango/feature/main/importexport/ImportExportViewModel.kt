@@ -2,6 +2,7 @@ package com.gfs.iyango.feature.main.importexport
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
 import com.gfs.iyango.core.domain.ImportWriteMode
 import com.gfs.iyango.core.domain.QrCodeEncoder
 import com.gfs.iyango.core.domain.QrEncodeResult
@@ -13,6 +14,8 @@ import com.gfs.iyango.core.domain.ScheduleShareCodec
 import com.gfs.iyango.core.domain.ScheduleShareDecodeResult
 import com.gfs.iyango.core.domain.ScheduleTransferPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
+import com.gfs.iyango.core.domain.WakeUpInputKind
+import com.gfs.iyango.core.domain.WakeUpShareDetector
 import com.gfs.iyango.core.model.Timetable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -81,6 +84,9 @@ class ImportExportViewModel @Inject constructor(
 
     val busy = MutableStateFlow(false)
 
+    /** 检测到 WakeUp 云端分享口令时触发合规导入引导弹窗。 */
+    val wakeUpTokenGuidance = MutableStateFlow(false)
+
     /** 本地课表列表（追加/替换模式选择器）。 */
     val localTimetables: StateFlow<List<Timetable>> = timetableRepository.observeAll()
         .catch { error.value = "读取课表失败：${it.message}" }
@@ -142,17 +148,43 @@ class ImportExportViewModel @Inject constructor(
         pendingQrSaveName.value = null
     }
 
-    /** 解析粘贴文本中的分享口令并进入既有导入预览；失败写入 readError 并返回 false。 */
+    /** 解析粘贴文本中的分享口令（或 WakeUp 5 行离线文本）并进入预览；识别 WakeUp 云端短口令时弹出引导。 */
     fun importFromShareCode(rawText: String): Boolean {
-        return when (val decoded = ScheduleShareCodec.decode(rawText)) {
-            is ScheduleShareDecodeResult.Success -> {
-                readFile(decoded.jsonBytes)
+        return when (WakeUpShareDetector.detect(rawText)) {
+            WakeUpInputKind.WAKEUP_OFFLINE_JSON -> {
+                readError.value = null
+                readFile(rawText.removePrefix("\uFEFF").toByteArray(Charsets.UTF_8))
                 true
             }
-            is ScheduleShareDecodeResult.Failed -> {
-                readError.value = decoded.message
-                false
+            WakeUpInputKind.WAKEUP_CLOUD_TOKEN -> {
+                readError.value = null
+                wakeUpTokenGuidance.value = true
+                true
             }
+            WakeUpInputKind.OTHER -> {
+                when (val decoded = ScheduleShareCodec.decode(rawText)) {
+                    is ScheduleShareDecodeResult.Success -> {
+                        readFile(decoded.jsonBytes)
+                        true
+                    }
+                    is ScheduleShareDecodeResult.Failed -> {
+                        readError.value = decoded.message
+                        false
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissWakeUpTokenGuidance() {
+        wakeUpTokenGuidance.value = false
+    }
+
+    fun handleExternalPayload(payload: ExternalScheduleImportPayload) {
+        if (payload.rawSharedText.isNotBlank()) {
+            importFromShareCode(payload.rawSharedText)
+        } else if (payload.bytes.isNotEmpty()) {
+            readFile(payload.bytes)
         }
     }
 

@@ -23,8 +23,8 @@ android {
         applicationId = "com.gfs.iyango"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.3"
+        versionCode = 9
+        versionName = "1.5"
     }
 
     signingConfigs {
@@ -122,6 +122,8 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
     // MainActivity 的 ThemeViewModel 经 hiltViewModel() 获取。
     implementation(libs.hilt.navigation.compose)
 
