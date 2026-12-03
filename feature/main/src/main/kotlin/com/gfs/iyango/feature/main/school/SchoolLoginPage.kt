@@ -177,6 +177,7 @@ private fun LoginHeader(compact: Boolean, dark: Boolean) {
     val pixels = with(LocalDensity.current) { 120.dp.roundToPx() }
     val icon = remember(context, pixels) {
         val info = context.applicationInfo
+        @Suppress("LocalContextGetResourceValueCall")
         val drawable = if (info.icon != 0) context.getDrawable(info.icon) else null
         val foreground = (drawable as? AdaptiveIconDrawable)?.foreground
         (foreground ?: drawable ?: info.loadIcon(context.packageManager)).toBitmap(pixels, pixels).asImageBitmap()

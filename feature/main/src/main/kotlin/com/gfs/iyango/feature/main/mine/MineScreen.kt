@@ -1,5 +1,6 @@
 package com.gfs.iyango.feature.main.mine
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -10,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -94,6 +98,8 @@ import com.gfs.iyango.core.model.SchoolConnectionStatus
 data class AppearanceState(
     val accentHex: String? = null,
     val tintBackground: Boolean = false,
+    /** Material You 动态取色（Android 12+ 跟随系统壁纸，默认关闭）。 */
+    val dynamicColor: Boolean = false,
     /** 深色模式策略（跟随系统/浅色/深色）。 */
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 液态玻璃底栏蒙层不透明度（亮色模式），0..0.8。默认 0 = 无蒙层。 */
@@ -326,9 +332,48 @@ private fun AppearanceSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val context = LocalContext.current
+                val systemDark = isSystemInDarkTheme()
+                val darkTheme = when (state.themeMode) {
+                    ThemeMode.DARK -> true
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.SYSTEM -> systemDark
+                }
+                val dynamicPrimary = remember(context, darkTheme) {
+                    runCatching {
+                        if (darkTheme) dynamicDarkColorScheme(context).primary
+                        else dynamicLightColorScheme(context).primary
+                    }.getOrNull()
+                }
+                val dynamicSelected = state.dynamicColor
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(dynamicPrimary ?: MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = if (dynamicSelected) 2.dp else 0.dp,
+                                color = if (dynamicSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                shape = CircleShape,
+                            )
+                            .selectable(selected = dynamicSelected, role = Role.RadioButton) {
+                                onChange(state.copy(dynamicColor = true))
+                            }
+                            .semantics { contentDescription = "动态取色跟随系统" },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "动态取色",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (dynamicSelected) brand.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             AccentPreset.entries.forEach { preset ->
-                val selected = state.accentHex == preset.light || state.accentHex == preset.dark ||
-                    (state.accentHex == null && preset == AccentPreset.CLASSIC)
+                val selected = !state.dynamicColor && (state.accentHex == preset.light || state.accentHex == preset.dark ||
+                    (state.accentHex == null && preset == AccentPreset.CLASSIC))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
@@ -340,7 +385,9 @@ private fun AppearanceSection(
                                 color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                 shape = CircleShape,
                             )
-                            .selectable(selected = selected, role = Role.RadioButton) { onChange(state.copy(accentHex = preset.light)) }
+                            .selectable(selected = selected, role = Role.RadioButton) {
+                                onChange(state.copy(accentHex = preset.light, dynamicColor = false))
+                            }
                             .semantics { contentDescription = "${preset.label}主题色" },
                     )
                     Spacer(Modifier.height(4.dp))
@@ -363,9 +410,10 @@ private fun AppearanceSection(
             value = customHex,
             onValueChange = { text ->
                 customHex = text.filter { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }.take(6)
-                onChange(
-                    state.copy(accentHex = customHex.takeIf { it.length == 6 }?.let { "#$it" }),
-                )
+                when {
+                    customHex.length == 6 -> onChange(state.copy(accentHex = "#$customHex", dynamicColor = false))
+                    !state.dynamicColor -> onChange(state.copy(accentHex = null))
+                }
             },
             label = { Text("自定义 RRGGBB") },
             singleLine = true,
@@ -396,7 +444,8 @@ private fun AppearanceSection(
                 savedAccentPresets.forEach { presetHex ->
                     val presetColor = parse(presetHex)
                     var burstTrigger by remember(presetHex) { mutableIntStateOf(0) }
-                    val isSelected = state.accentHex?.equals(presetHex, ignoreCase = true) == true
+                    val isSelected = !state.dynamicColor &&
+                        state.accentHex?.equals(presetHex, ignoreCase = true) == true
                     Box(contentAlignment = Alignment.Center) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -408,7 +457,7 @@ private fun AppearanceSection(
                                     color = if (isSelected) presetColor else MaterialTheme.colorScheme.outlineVariant,
                                     shape = RoundedCornerShape(999.dp),
                                 )
-                                .clickable { onChange(state.copy(accentHex = presetHex)) },
+                                .clickable { onChange(state.copy(accentHex = presetHex, dynamicColor = false)) },
                         ) {
                             Row(
                                 modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),

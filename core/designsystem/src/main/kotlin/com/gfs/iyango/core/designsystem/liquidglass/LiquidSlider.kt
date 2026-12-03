@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,7 +37,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -79,6 +82,20 @@ private fun snapSliderValue(
         .coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
+/** 连续滑杆（steps == 0）触感分桶数：每 5% 跨越触发一次刻度触感，避免像素级连发。 */
+internal const val CONTINUOUS_SLIDER_HAPTIC_BUCKETS = 20
+
+/** 计算滑杆当前值所属的触感刻度桶；离散滑杆按 step 索引，连续滑杆按 5% 分桶。 */
+internal fun sliderHapticBucket(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+): Int {
+    val fraction = fractionOf(value, valueRange)
+    val intervals = if (steps > 0) steps + 1 else CONTINUOUS_SLIDER_HAPTIC_BUCKETS
+    return (fraction * intervals).roundToInt().coerceIn(0, intervals)
+}
+
 /**
  * AndroidLiquidGlass 液态玻璃滑块（对齐 Kyant0 LiquidSlider）：
  * - 6dp 胶囊轨道 + 激活进度条录入 [trackBackdrop]；
@@ -106,6 +123,7 @@ fun LiquidSlider(
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
 
     val motionEnabled = LocalMotionEnabled.current
+    val haptics = rememberAppHaptics()
     val isLight = isGlassLightTheme()
     val tier = rememberGlassTier()
     val spec = LocalGlassPalette.current.control
@@ -119,16 +137,24 @@ fun LiquidSlider(
 
     var usableWidthPx by remember { mutableFloatStateOf(1f) }
     var dragging by remember { mutableFloatStateOf(0f) } // > 0 when actively dragging/tapping
+    var lastTickBucket by remember { mutableIntStateOf(Int.MIN_VALUE) }
 
     fun fractionAtX(xPx: Float): Float {
         val raw = (xPx - halfThumbPx) / usableWidthPx.coerceAtLeast(1f)
         return (if (isLtr) raw else 1f - raw).coerceIn(0f, 1f)
     }
 
-    fun emitFraction(rawFraction: Float): Float {
+    fun emitFraction(rawFraction: Float, emitTickHaptic: Boolean): Float {
         val span = latestRange.endInclusive - latestRange.start
         val raw = latestRange.start + span * rawFraction.coerceIn(0f, 1f)
         val snapped = snapSliderValue(raw, latestRange, latestSteps)
+        val bucket = sliderHapticBucket(snapped, latestRange, latestSteps)
+        if (emitTickHaptic && bucket != lastTickBucket) {
+            lastTickBucket = bucket
+            haptics.perform(AppHaptic.SEGMENT_TICK)
+        } else if (!emitTickHaptic) {
+            lastTickBucket = bucket
+        }
         latestOnValueChange(snapped)
         return fractionOf(snapped, latestRange)
     }
@@ -143,26 +169,31 @@ fun LiquidSlider(
             pressedScale = 1.25f,
             onDragStarted = { position ->
                 dragging = 1f
+                haptics.perform(AppHaptic.DRAG_START)
                 val currentCenterX = halfThumbPx + usableWidthPx * (if (isLtr) targetValue else 1f - targetValue)
                 val touchedThumb = abs(position.x - currentCenterX) <= halfThumbPx * 1.15f
                 if (!touchedThumb) {
-                    val snappedFraction = emitFraction(fractionAtX(position.x))
+                    val snappedFraction = emitFraction(fractionAtX(position.x), emitTickHaptic = false)
                     updateValue(snappedFraction)
+                } else {
+                    lastTickBucket = sliderHapticBucket(latestValue, latestRange, latestSteps)
                 }
             },
             onDragStopped = { _ ->
                 dragging = 0f
+                lastTickBucket = Int.MIN_VALUE
                 latestOnFinished?.invoke()
             },
             onDragCancelled = {
                 dragging = 0f
+                lastTickBucket = Int.MIN_VALUE
                 val resetFraction = fractionOf(latestValue, latestRange)
                 updateValue(resetFraction)
             },
             onDrag = { _, dragAmount ->
                 val signedX = if (isLtr) dragAmount.x else -dragAmount.x
                 val nextRaw = (targetValue + signedX / usableWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val snappedFraction = emitFraction(nextRaw)
+                val snappedFraction = emitFraction(nextRaw, emitTickHaptic = true)
                 updateValue(if (latestSteps > 0) snappedFraction else nextRaw)
             },
         )

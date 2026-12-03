@@ -71,6 +71,7 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidFilterChip
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.SemesterSummaryReport
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -226,7 +227,45 @@ fun SemesterSummaryScreen(
                                 val safeName = report.semesterTitle
                                     .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
                                     .ifBlank { "学期" }
-                                createDocumentLauncher.launch("iYango_${safeName}_学期数据海报.png")
+                                val fileName = "iYango_${safeName}_学期数据海报.png"
+                                // API 29+ 免权限直存相册；Unsupported（API 26–28）回退 SAF 文件选择器。
+                                scope.launch {
+                                    exporting = true
+                                    val result = try {
+                                        val cached = previewBitmap
+                                        val bitmap = cached ?: viewModel.renderPoster(
+                                            report = report,
+                                            style = selectedStyle,
+                                            accentArgb = brandAccent.toArgb(),
+                                            wallpaperPath = wallpaperPath,
+                                        )
+                                        try {
+                                            val bytes = withContext(Dispatchers.IO) {
+                                                java.io.ByteArrayOutputStream().use { out ->
+                                                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "图片编码失败" }
+                                                    out.toByteArray()
+                                                }
+                                            }
+                                            viewModel.savePosterToGallery(bytes, fileName.removeSuffix(".png"))
+                                        } finally {
+                                            if (cached == null) bitmap.recycle()
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        GalleryExportResult.Failed("图片编码失败")
+                                    } finally {
+                                        exporting = false
+                                    }
+                                    when (result) {
+                                        is GalleryExportResult.Saved ->
+                                            snackbar.showSnackbar("已保存到相册")
+                                        is GalleryExportResult.Failed ->
+                                            snackbar.showSnackbar("保存到相册失败")
+                                        GalleryExportResult.Unsupported ->
+                                            createDocumentLauncher.launch(fileName)
+                                    }
+                                }
                             },
                             onMissingWallpaperTip = {
                                 scope.launch { snackbar.showSnackbar("当前未设置全局壁纸，已按深色极光渲染") }

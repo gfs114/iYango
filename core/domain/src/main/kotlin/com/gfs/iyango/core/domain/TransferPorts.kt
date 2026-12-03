@@ -536,6 +536,8 @@ data class LiquidGlassPreset(
 data class ThemeSettings(
     val accentHex: String? = null,
     val tintBackground: Boolean = false,
+    /** Material You 动态取色（Android 12+ 跟随系统壁纸取色，默认关闭）。 */
+    val dynamicColor: Boolean = false,
     /** 深色模式策略（跟随系统/浅色/深色）。 */
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 液态玻璃底栏可读性蒙层不透明度（亮色模式），范围 0..0.8；默认标准 Apple 液态玻璃 0.40。 */

@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -79,6 +81,7 @@ fun LiquidToggle(
     val latestChecked by rememberUpdatedState(checked)
     val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val motionEnabled = LocalMotionEnabled.current
+    val haptics = rememberAppHaptics()
     val isLight = isGlassLightTheme()
     val tier = rememberGlassTier()
     val spec = LocalGlassPalette.current.control
@@ -104,6 +107,7 @@ fun LiquidToggle(
                     val next = if (wasDragged) targetValue >= 0.5f else !latestChecked
                     animateToValue(if (next) 1f else 0f)
                     if (next != latestChecked) {
+                        haptics.perform(if (next) AppHaptic.TOGGLE_ON else AppHaptic.TOGGLE_OFF)
                         callback(next)
                     }
                 } else {
@@ -155,7 +159,9 @@ fun LiquidToggle(
                 disabled()
             } else if (onCheckedChange != null) {
                 onClick {
-                    latestOnCheckedChange?.invoke(!latestChecked)
+                    val next = !latestChecked
+                    haptics.perform(if (next) AppHaptic.TOGGLE_ON else AppHaptic.TOGGLE_OFF)
+                    latestOnCheckedChange?.invoke(next)
                     true
                 }
             }

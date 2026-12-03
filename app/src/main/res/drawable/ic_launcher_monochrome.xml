@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单色主题图标（Android 13+ Themed Icon）：复刻前景太阳 + 日历 3x5 网格主体轮廓，全部路径距中心半径 ≤ 31.5dp（严格落在 66dp 安全圆内），纯黑填充交由系统重着色。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 5 道太阳光芒（圆角胶囊，最远端点半径 31.5dp < 33dp） -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M53.1,22.5 L54.9,22.5 A0.9,0.9 0 0 1 55.8,23.4 L55.8,25.6 A0.9,0.9 0 0 1 54.9,26.5 L53.1,26.5 A0.9,0.9 0 0 1 52.2,25.6 L52.2,23.4 A0.9,0.9 0 0 1 53.1,22.5 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M45.2,25.3 L46.8,24.4 L48.3,27.0 L46.7,27.9 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M61.2,24.4 L62.8,25.3 L61.3,27.9 L59.7,27.0 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M39.4,31.8 L40.2,30.2 L42.9,31.5 L42.1,33.1 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M67.8,30.2 L68.6,31.8 L65.9,33.1 L65.1,31.5 Z" />
+    <!-- 升起的太阳半圆 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M44,38 A10,10 0 0 1 64,38 Z" />
+    <!-- 日历外框（x: 31..77, y: 38..76, r=6dp，四角最远半径 29.4dp < 33dp；顶栏实心含两道翼纹镂空） -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M37,38 L71,38 A6,6 0 0 1 77,44 L77,70 A6,6 0 0 1 71,76 L37,76 A6,6 0 0 1 31,70 L31,44 A6,6 0 0 1 37,38 Z M33.8,49.5 L74.2,49.5 L74.2,70 A3.2,3.2 0 0 1 71,73.2 L37,73.2 A3.2,3.2 0 0 1 33.8,70 Z M41,42.2 L67,42.2 L67,44.0 L41,44.0 Z M45,45.6 L63,45.6 L63,47.4 L45,47.4 Z" />
+    <!-- 3x5 课程网格（对齐前景图标 5 列 x 3 行） -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M36.5,52.5 L41.9,52.5 L41.9,57.3 L36.5,57.3 Z M43.9,52.5 L49.3,52.5 L49.3,57.3 L43.9,57.3 Z M51.3,52.5 L56.7,52.5 L56.7,57.3 L51.3,57.3 Z M58.7,52.5 L64.1,52.5 L64.1,57.3 L58.7,57.3 Z M66.1,52.5 L71.5,52.5 L71.5,57.3 L66.1,57.3 Z M36.5,59.4 L41.9,59.4 L41.9,64.2 L36.5,64.2 Z M43.9,59.4 L49.3,59.4 L49.3,64.2 L43.9,64.2 Z M51.3,59.4 L56.7,59.4 L56.7,64.2 L51.3,64.2 Z M58.7,59.4 L64.1,59.4 L64.1,64.2 L58.7,64.2 Z M66.1,59.4 L71.5,59.4 L71.5,64.2 L66.1,64.2 Z M36.5,66.3 L41.9,66.3 L41.9,71.1 L36.5,71.1 Z M43.9,66.3 L49.3,66.3 L49.3,71.1 L43.9,71.1 Z M51.3,66.3 L56.7,66.3 L56.7,71.1 L51.3,71.1 Z M58.7,66.3 L64.1,66.3 L64.1,71.1 L58.7,71.1 Z M66.1,66.3 L71.5,66.3 L71.5,71.1 L66.1,71.1 Z" />
+</vector>

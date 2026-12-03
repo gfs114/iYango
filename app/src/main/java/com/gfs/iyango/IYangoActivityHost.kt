@@ -129,6 +129,7 @@ fun IYangoActivityHost(
     IYangoTheme(
         darkTheme = darkTheme,
         accentHex = settings.accentHex,
+        dynamicColor = settings.dynamicColor,
         tintBackground = settings.tintBackground,
         fontFamily = customFontFamily,
         fontScaleFactor = appPrefs.fontScaleFactor,

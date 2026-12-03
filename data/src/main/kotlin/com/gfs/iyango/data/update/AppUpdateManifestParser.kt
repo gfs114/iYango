@@ -150,6 +150,59 @@ internal object AppUpdateManifestParser {
         }
     }
 
+    /**
+     * 按指定版本 Tag（如 `v1.6`）构建拉取更新说明的候选线路，复用于离线资产缺失时的远端兜底。
+     */
+    fun buildTagReleaseCandidates(
+        endpoint: String,
+        versionName: String,
+        mirror: UpdateDownloadMirror,
+    ): List<UpdateFetchCandidate> {
+        val cleanVer = versionName.trim().removePrefix("v").removePrefix("V")
+        if (cleanVer.isEmpty()) return emptyList()
+        val repo = extractGitHubRepo(endpoint) ?: return emptyList()
+        val tag = "v$cleanVer"
+        val manifestRaw = "https://github.com/${repo.owner}/${repo.repo}/releases/download/$tag/update-manifest.json"
+        val directTagApi = UpdateFetchCandidate(
+            url = "https://api.github.com/repos/${repo.owner}/${repo.repo}/releases/tags/$tag",
+            format = UpdateCandidateFormat.JSON,
+        )
+        val directManifest = UpdateFetchCandidate(
+            url = manifestRaw,
+            format = UpdateCandidateFormat.JSON,
+        )
+        val ghProxyManifest = UpdateFetchCandidate(
+            url = UpdateDownloadMirror.GHPROXY.resolveUrl(manifestRaw),
+            format = UpdateCandidateFormat.JSON,
+        )
+        val ghFastManifest = UpdateFetchCandidate(
+            url = UpdateDownloadMirror.GHFAST.resolveUrl(manifestRaw),
+            format = UpdateCandidateFormat.JSON,
+        )
+        return when (mirror) {
+            UpdateDownloadMirror.DIRECT -> listOf(
+                directManifest,
+                directTagApi,
+                ghProxyManifest,
+                ghFastManifest,
+            )
+
+            UpdateDownloadMirror.GHPROXY -> listOf(
+                ghProxyManifest,
+                ghFastManifest,
+                directManifest,
+                directTagApi,
+            )
+
+            UpdateDownloadMirror.GHFAST -> listOf(
+                ghFastManifest,
+                ghProxyManifest,
+                directManifest,
+                directTagApi,
+            )
+        }
+    }
+
     fun parse(jsonText: String, fallbackRepo: GitHubRepoRef? = null): ParsedUpdateManifest? {
         if (jsonText.isBlank()) return null
         val root = runCatching { MANIFEST_JSON.parseToJsonElement(jsonText) as? JsonObject }.getOrNull()

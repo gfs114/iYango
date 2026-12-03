@@ -32,6 +32,7 @@ import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.feature.main.about.AboutScreen
 import com.gfs.iyango.feature.main.about.AppUpdateScreen
 import com.gfs.iyango.feature.main.about.RuntimeLogScreen
+import com.gfs.iyango.feature.main.about.WhatsNewReplayScreen
 import com.gfs.iyango.feature.main.ai.AiAssistantScreen
 import com.gfs.iyango.feature.main.ai.AiConfigScreen
 import com.gfs.iyango.feature.main.ai.AiProviderDetailScreen
@@ -200,6 +201,7 @@ private fun SecondaryRouteContent(
                     appearance = AppearanceState(
                         accentHex = latestThemeSettings.accentHex,
                         tintBackground = latestThemeSettings.tintBackground,
+                        dynamicColor = latestThemeSettings.dynamicColor,
                         themeMode = latestThemeSettings.themeMode,
                         dockSurfaceAlphaLight = latestThemeSettings.dockSurfaceAlphaLight,
                         dockSurfaceAlphaDark = latestThemeSettings.dockSurfaceAlphaDark,
@@ -209,6 +211,7 @@ private fun SecondaryRouteContent(
                             latestThemeSettings.copy(
                                 accentHex = appearance.accentHex,
                                 tintBackground = appearance.tintBackground,
+                                dynamicColor = appearance.dynamicColor,
                                 themeMode = appearance.themeMode,
                                 dockSurfaceAlphaLight = appearance.dockSurfaceAlphaLight,
                                 dockSurfaceAlphaDark = appearance.dockSurfaceAlphaDark,
@@ -328,7 +331,11 @@ private fun SecondaryRouteContent(
                     onOpenRuntimeLogs = { openRoute("runtimelogs") },
                     onOpenAppUpdate = { openRoute("appupdate") },
                 )
-                route.id == "appupdate" -> AppUpdateScreen(onBack = onBack)
+                route.id == "appupdate" -> AppUpdateScreen(
+                    onBack = onBack,
+                    onOpenWhatsNew = { openRoute("whatsnew") },
+                )
+                route.id == "whatsnew" -> WhatsNewReplayScreen(onBack = onBack)
                 route.id == "runtimelogs" -> RuntimeLogScreen(onBack = onBack)
                 // 白名单内未覆盖的兜底（理论上不可达：parse 保证只有已知路由）。
                 else -> Box(Modifier.fillMaxSize())

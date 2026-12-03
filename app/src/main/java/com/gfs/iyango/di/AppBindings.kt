@@ -32,6 +32,7 @@ import com.gfs.iyango.core.domain.GradeMonitorCoordinatorPort
 import com.gfs.iyango.core.domain.GradeNotificationPort
 import com.gfs.iyango.core.domain.GradeQueryPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
+import com.gfs.iyango.core.domain.GalleryExportPort
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderPlatformPort
@@ -51,12 +52,14 @@ import com.gfs.iyango.core.domain.VoicePlatformPort
 import com.gfs.iyango.core.domain.WallpaperStore
 import com.gfs.iyango.core.domain.WebDavCredentialStore
 import com.gfs.iyango.core.domain.WebDavSyncPort
+import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.domain.WidgetConfigPort
 import com.gfs.iyango.platform.android.AndroidAiCredentialStore
 import com.gfs.iyango.platform.android.AndroidAiUsageStore
 import com.gfs.iyango.platform.android.AndroidAutoSilentPlatform
 import com.gfs.iyango.platform.android.AndroidCalendarPlatform
 import com.gfs.iyango.platform.android.AndroidCustomFontStore
+import com.gfs.iyango.platform.android.AndroidGalleryExport
 import com.gfs.iyango.platform.android.AndroidGradeCheckScheduler
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
 import com.gfs.iyango.platform.android.AndroidReminderPlatform
@@ -68,6 +71,7 @@ import com.gfs.iyango.data.ai.DeepSeekAndVoiceNetworkClient
 import com.gfs.iyango.data.ai.DefaultCampusAiAssistant
 import com.gfs.iyango.data.ai.OpenAiScheduleImportClient
 import com.gfs.iyango.data.db.IYangoDatabase
+import com.gfs.iyango.data.update.DefaultWhatsNewRepository
 import com.gfs.iyango.data.update.HttpAppUpdateRepository
 import com.gfs.iyango.data.repository.AppRefreshCoordinator
 import com.gfs.iyango.data.repository.DataStoreAppSettings
@@ -200,6 +204,11 @@ abstract class AppBindings {
     @Singleton
     abstract fun bindWallpaperStore(impl: AndroidWallpaperStore): WallpaperStore
 
+    /** 免权限相册导出端口 → MediaStore 实现。 */
+    @Binds
+    @Singleton
+    abstract fun bindGalleryExportPort(impl: AndroidGalleryExport): GalleryExportPort
+
     /** 通知提醒平台端口 → AlarmManager/Notification 实现。 */
     @Binds
     @Singleton
@@ -328,6 +337,11 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun bindAppUpdatePort(impl: HttpAppUpdateRepository): AppUpdatePort
+
+    /** 更新后首次打开全屏更新页端口（离线内置 + 安装前缓存 + 远端 Tag 兜底）。 */
+    @Binds
+    @Singleton
+    abstract fun bindWhatsNewPort(impl: DefaultWhatsNewRepository): WhatsNewPort
 
     /** 新出分通知平台端口 → Notification 实现。 */
     @Binds

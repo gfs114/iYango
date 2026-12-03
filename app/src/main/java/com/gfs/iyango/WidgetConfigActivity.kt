@@ -152,6 +152,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     (settings.themeMode == com.gfs.iyango.core.domain.ThemeMode.SYSTEM &&
                         androidx.compose.foundation.isSystemInDarkTheme()),
                 accentHex = settings.accentHex,
+                dynamicColor = settings.dynamicColor,
                 tintBackground = settings.tintBackground,
             ) {
                 val widgetGlassPalette = remember(settings.globalGlass) { settings.globalGlass.toGlassPalette() }

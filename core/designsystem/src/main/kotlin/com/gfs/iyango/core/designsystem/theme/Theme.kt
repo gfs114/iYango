@@ -1,5 +1,6 @@
 package com.gfs.iyango.core.designsystem.theme
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -19,6 +20,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -27,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -47,6 +51,9 @@ val LocalTertiaryTextColor = staticCompositionLocalOf<Color?> { null }
  * @param darkTheme 是否使用暗色主题，默认跟随系统深色模式。
  * @param accentHex 自定义强调色（#RRGGBB）；非 null 时优先使用，
  *   为 null 或非法时按 darkTheme 取 [AccentPreset.CLASSIC] 的浅/深档。
+ * @param dynamicColor Android 12+ 跟随系统壁纸取色（Material You）；
+ *   开启时提取系统动态主色作为 accent 输入，仅提取 primary 继续走既有
+ *   [brandColorsOf] / [buildColorScheme] 管线；低版本或取色失败回退 accentHex。
  * @param tintBackground 是否将 accent 以 8% 混入应用背景（染背景开关）。
  * @param fontFamily 全局自定义字体族（null 时保持系统默认）。
  * @param fontScaleFactor 全局字号缩放倍率（0.85..1.30）。
@@ -58,6 +65,7 @@ val LocalTertiaryTextColor = staticCompositionLocalOf<Color?> { null }
 fun IYangoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accentHex: String? = null,
+    dynamicColor: Boolean = false,
     tintBackground: Boolean = false,
     fontFamily: FontFamily? = null,
     fontScaleFactor: Float = 1.0f,
@@ -65,7 +73,17 @@ fun IYangoTheme(
     tertiaryTextColorOverride: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val accent = accentHex?.let { parseHexColor(it) }
+    val context = LocalContext.current
+    val dynamicAccent = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        runCatching {
+            if (darkTheme) dynamicDarkColorScheme(context).primary
+            else dynamicLightColorScheme(context).primary
+        }.getOrNull()
+    } else {
+        null
+    }
+    val accent = dynamicAccent
+        ?: accentHex?.let { parseHexColor(it) }
         ?: accentPresetColor(AccentPreset.CLASSIC, darkTheme)
     val brand = brandColorsOf(accent, darkTheme)
     val colorScheme = buildColorScheme(darkTheme, accent, brand, tintBackground, secondaryTextColorOverride)

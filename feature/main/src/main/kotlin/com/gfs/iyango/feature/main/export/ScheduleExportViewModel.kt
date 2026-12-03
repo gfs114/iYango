@@ -7,6 +7,8 @@ import com.gfs.iyango.core.domain.AppSettingsPort
 import com.gfs.iyango.core.domain.CourseOccurrence
 import com.gfs.iyango.core.domain.CourseRules
 import com.gfs.iyango.core.domain.EffectiveSchedulePort
+import com.gfs.iyango.core.domain.GalleryExportPort
+import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.IcsExporter
 import com.gfs.iyango.core.domain.ScheduleDataPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
@@ -44,6 +46,7 @@ class ScheduleExportViewModel @Inject constructor(
     private val scheduleData: ScheduleDataPort,
     private val effectiveSchedule: EffectiveSchedulePort,
     private val appSettings: AppSettingsPort,
+    private val galleryExport: GalleryExportPort,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -164,6 +167,24 @@ class ScheduleExportViewModel @Inject constructor(
 
     fun consumePendingImage() {
         pendingImageName.value = null
+    }
+
+    /**
+     * 把当前预览位图直接保存到系统相册（P0-5.1）。
+     *
+     * @return 保存结果；预览图缺失时返回 null（调用方维持原错误提示流程）。
+     */
+    suspend fun saveImageToGallery(): GalleryExportResult? {
+        val bitmap = _state.value.previewBitmap ?: return null
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching {
+                java.io.ByteArrayOutputStream().use { out ->
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "图片编码失败" }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+        } ?: return GalleryExportResult.Failed("图片编码失败")
+        return galleryExport.saveToGallery(bytes, baseFileName(_state.value))
     }
 
     /**

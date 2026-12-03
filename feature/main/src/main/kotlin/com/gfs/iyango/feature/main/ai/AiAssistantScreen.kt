@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -187,7 +188,9 @@ fun AiAssistantScreen(
     var pendingExportMarkdown by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents(),
+        ActivityResultContracts.PickMultipleVisualMedia(
+            AiAssistantViewModel.MAX_ATTACHED_IMAGES,
+        ),
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
@@ -340,7 +343,11 @@ fun AiAssistantScreen(
         onConsumeError = viewModel::consumeError,
         streamingText = streamingText,
         attachedImages = attachedImages,
-        onPickImages = { imagePicker.launch("image/*") },
+        onPickImages = {
+            imagePicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
         onCaptureImage = {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED

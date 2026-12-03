@@ -3,6 +3,8 @@ package com.gfs.iyango.feature.main.importexport
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
+import com.gfs.iyango.core.domain.GalleryExportPort
+import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.ImportWriteMode
 import com.gfs.iyango.core.domain.QrCodeEncoder
 import com.gfs.iyango.core.domain.QrEncodeResult
@@ -14,8 +16,7 @@ import com.gfs.iyango.core.domain.ScheduleShareCodec
 import com.gfs.iyango.core.domain.ScheduleShareDecodeResult
 import com.gfs.iyango.core.domain.ScheduleTransferPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
-import com.gfs.iyango.core.domain.WakeUpInputKind
-import com.gfs.iyango.core.domain.WakeUpShareDetector
+
 import com.gfs.iyango.core.model.Timetable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 class ImportExportViewModel @Inject constructor(
     private val transfer: ScheduleTransferPort,
     private val timetableRepository: TimetableRepositoryPort,
+    private val galleryExport: GalleryExportPort,
 ) : ViewModel() {
 
     /** 待导出的 JSON 与建议文件名；非 null 时 Screen 触发 SAF 写入。 */
@@ -84,8 +86,6 @@ class ImportExportViewModel @Inject constructor(
 
     val busy = MutableStateFlow(false)
 
-    /** 检测到 WakeUp 云端分享口令时触发合规导入引导弹窗。 */
-    val wakeUpTokenGuidance = MutableStateFlow(false)
 
     /** 本地课表列表（追加/替换模式选择器）。 */
     val localTimetables: StateFlow<List<Timetable>> = timetableRepository.observeAll()
@@ -148,36 +148,22 @@ class ImportExportViewModel @Inject constructor(
         pendingQrSaveName.value = null
     }
 
-    /** 解析粘贴文本中的分享口令（或 WakeUp 5 行离线文本）并进入预览；识别 WakeUp 云端短口令时弹出引导。 */
+    /** 二维码 PNG 字节直存系统相册（P0-5.1）；不支持时由 Screen 回退 SAF。 */
+    suspend fun saveQrImageToGallery(pngBytes: ByteArray, displayName: String): GalleryExportResult =
+        galleryExport.saveToGallery(pngBytes, displayName)
+
+    /** 解析粘贴文本中的分享口令并进入预览。 */
     fun importFromShareCode(rawText: String): Boolean {
-        return when (WakeUpShareDetector.detect(rawText)) {
-            WakeUpInputKind.WAKEUP_OFFLINE_JSON -> {
-                readError.value = null
-                readFile(rawText.removePrefix("\uFEFF").toByteArray(Charsets.UTF_8))
+        return when (val decoded = ScheduleShareCodec.decode(rawText)) {
+            is ScheduleShareDecodeResult.Success -> {
+                readFile(decoded.jsonBytes)
                 true
             }
-            WakeUpInputKind.WAKEUP_CLOUD_TOKEN -> {
-                readError.value = null
-                wakeUpTokenGuidance.value = true
-                true
-            }
-            WakeUpInputKind.OTHER -> {
-                when (val decoded = ScheduleShareCodec.decode(rawText)) {
-                    is ScheduleShareDecodeResult.Success -> {
-                        readFile(decoded.jsonBytes)
-                        true
-                    }
-                    is ScheduleShareDecodeResult.Failed -> {
-                        readError.value = decoded.message
-                        false
-                    }
-                }
+            is ScheduleShareDecodeResult.Failed -> {
+                readError.value = decoded.message
+                false
             }
         }
-    }
-
-    fun dismissWakeUpTokenGuidance() {
-        wakeUpTokenGuidance.value = false
     }
 
     fun handleExternalPayload(payload: ExternalScheduleImportPayload) {

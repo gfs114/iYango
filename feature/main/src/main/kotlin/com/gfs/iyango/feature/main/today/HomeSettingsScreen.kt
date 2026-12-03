@@ -29,8 +29,10 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidAlertDialog
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidCheckbox
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidOutlinedButton
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.model.*
 import com.gfs.iyango.feature.main.EditorDiscardBackHandler
 import com.gfs.iyango.feature.main.backPreviewLayer
@@ -154,6 +156,7 @@ internal fun HomeSettingsContent(
 private fun LazyItemScope.HomeOrderRow(drag: HomeOrderDrag, key: String, title: String, index: Int, count: Int, selected: Boolean, enabled: Boolean,
     onToggle: () -> Unit, onMove: (Int) -> Unit) {
     val motion = LocalMotionEnabled.current
+    val haptics = rememberAppHaptics()
     val row = remember(drag, key) { derivedStateOf { drag.row?.takeIf { it.key == key } } }.value
     val currentIndex by rememberUpdatedState(index)
     val currentMove by rememberUpdatedState(onMove)
@@ -174,8 +177,18 @@ private fun LazyItemScope.HomeOrderRow(drag: HomeOrderDrag, key: String, title: 
                 .pointerInput(key, count, enabled) {
                     if (!enabled) return@pointerInput
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { drag.start(key, currentIndex, count, it.y, size.height) { delta -> currentMove(delta) } },
-                        onDragEnd = { drag.finish(key) }, onDragCancel = { drag.finish(key) },
+                        onDragStart = {
+                            haptics.perform(AppHaptic.DRAG_START)
+                            drag.start(key, currentIndex, count, it.y, size.height) { delta ->
+                                haptics.perform(AppHaptic.SEGMENT_TICK)
+                                currentMove(delta)
+                            }
+                        },
+                        onDragEnd = {
+                            haptics.perform(AppHaptic.DROP)
+                            drag.finish(key)
+                        },
+                        onDragCancel = { drag.finish(key) },
                     ) { change, amount ->
                         change.consume()
                         drag.row?.takeIf { it.key == key }?.let {

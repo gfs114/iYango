@@ -105,6 +105,7 @@ class DefaultSettingsBackup @Inject constructor(
             theme = ThemeDto(
                 accentHex = theme.accentHex,
                 tintBackground = theme.tintBackground,
+                dynamicColor = theme.dynamicColor,
                 themeMode = theme.themeMode.name,
                 dockSurfaceAlphaLight = theme.dockSurfaceAlphaLight,
                 dockSurfaceAlphaDark = theme.dockSurfaceAlphaDark,
@@ -632,6 +633,7 @@ internal data class LiquidGlassPresetDto(
 internal data class ThemeDto(
     val accentHex: String? = null,
     val tintBackground: Boolean = false,
+    val dynamicColor: Boolean = false,
     val themeMode: String = "SYSTEM",
     val dockSurfaceAlphaLight: Float = ThemeSettings.DEFAULT_DOCK_SURFACE_ALPHA_LIGHT,
     val dockSurfaceAlphaDark: Float = ThemeSettings.DEFAULT_DOCK_SURFACE_ALPHA_DARK,
@@ -642,6 +644,7 @@ internal data class ThemeDto(
     fun toModel(): ThemeSettings = ThemeSettings(
         accentHex = accentHex?.takeIf { HEX_COLOR.matches(it) },
         tintBackground = tintBackground,
+        dynamicColor = dynamicColor,
         themeMode = runCatching { ThemeMode.valueOf(themeMode) }.getOrDefault(ThemeMode.SYSTEM),
         dockSurfaceAlphaLight = dockSurfaceAlphaLight.coerceIn(0f, 0.8f),
         dockSurfaceAlphaDark = dockSurfaceAlphaDark.coerceIn(0f, 0.8f),

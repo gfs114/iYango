@@ -51,7 +51,9 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.domain.DockGlassSettings
 import com.kyant.backdrop.Backdrop
@@ -252,6 +254,7 @@ fun LiquidBottomTabs(
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val currentSelectedIndex by rememberUpdatedState(selectedTabIndex)
         val currentOnTabSelected by rememberUpdatedState(onTabSelected)
+        val haptics = rememberAppHaptics()
         var longPressDragging by remember { mutableStateOf(false) }
         var directPressIndex by remember { mutableIntStateOf(selectedTabIndex()) }
         val dampedDragAnimation = remember(animationScope, tabWidth, tabsCount, isLtr) {
@@ -276,7 +279,10 @@ fun LiquidBottomTabs(
                     } else directPressIndex
                     if (!longPressDragging) {
                         animateToValue(targetIndex.toFloat())
-                        if (targetIndex != currentSelectedIndex()) currentOnTabSelected(targetIndex)
+                        if (targetIndex != currentSelectedIndex()) {
+                            haptics.perform(AppHaptic.SEGMENT_TICK)
+                            currentOnTabSelected(targetIndex)
+                        }
                     }
                     releasePanelOffset()
                 },
@@ -308,7 +314,10 @@ fun LiquidBottomTabs(
         val selectTab: (Int) -> Unit = { index ->
             // Start feedback in the input callback, before composing the destination.
             dampedDragAnimation.animateToValue(index.toFloat())
-            if (index != currentSelectedIndex()) currentOnTabSelected(index)
+            if (index != currentSelectedIndex()) {
+                haptics.perform(AppHaptic.SEGMENT_TICK)
+                currentOnTabSelected(index)
+            }
         }
 
         val interactiveHighlight = remember(animationScope, dampedDragAnimation, tabWidth, isLtr) {
@@ -368,8 +377,11 @@ fun LiquidBottomTabs(
                 pressed.consume()
 
                 longPressDragging = true
+                haptics.perform(AppHaptic.DRAG_START)
                 dampedDragAnimation.press()
-                dampedDragAnimation.updateValue(indexAt(pressed.position.x))
+                val startTarget = indexAt(pressed.position.x)
+                dampedDragAnimation.updateValue(startTarget)
+                var lastHoverIndex = startTarget.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
 
                 var released = false
                 try {
@@ -384,7 +396,13 @@ fun LiquidBottomTabs(
                             released = true
                             break
                         }
-                        dampedDragAnimation.updateValue(indexAt(change.position.x))
+                        val nextTarget = indexAt(change.position.x)
+                        val hoverIndex = nextTarget.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                        if (hoverIndex != lastHoverIndex) {
+                            lastHoverIndex = hoverIndex
+                            haptics.perform(AppHaptic.SEGMENT_TICK)
+                        }
+                        dampedDragAnimation.updateValue(nextTarget)
                     }
                 } finally {
                     if (released) {

@@ -38,9 +38,15 @@ object AppAppearanceSnapshot {
     var preferencesReady: Boolean = false
         private set
 
+    /** 主题外观设置流首次发射是否已到达（SplashScreen 就绪门控用，进程级瞬态不持久化）。 */
+    @Volatile
+    var themeSettingsReady: Boolean = false
+        private set
+
     /** 主题外观设置每次发射同步刷新。 */
     fun updateThemeSettings(value: ThemeSettings) {
         themeSettings = value
+        themeSettingsReady = true
     }
 
     /**

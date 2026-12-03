@@ -56,6 +56,7 @@ class DataStoreThemeSettings internal constructor(
     private object Keys {
         val ACCENT = stringPreferencesKey("accent_hex")
         val TINT = booleanPreferencesKey("tint_background")
+        val DYNAMIC_COLOR = booleanPreferencesKey("theme_dynamic_color")
         val THEME_MODE = intPreferencesKey("theme_mode")
         val DOCK_ALPHA_LIGHT = floatPreferencesKey("dock_alpha_light")
         val DOCK_ALPHA_DARK = floatPreferencesKey("dock_alpha_dark")
@@ -111,6 +112,7 @@ class DataStoreThemeSettings internal constructor(
         ThemeSettings(
             accentHex = prefs[Keys.ACCENT],
             tintBackground = prefs[Keys.TINT] ?: false,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             themeMode = ThemeMode.fromCode(prefs[Keys.THEME_MODE] ?: 0),
             // 蒙层兜底默认值与 ThemeSettings 默认同步（标准 Apple 液态玻璃亮 0.40 / 暗 0.36）。
             dockSurfaceAlphaLight = (prefs[Keys.DOCK_ALPHA_LIGHT] ?: ThemeSettings.DEFAULT_DOCK_SURFACE_ALPHA_LIGHT)
@@ -163,6 +165,7 @@ class DataStoreThemeSettings internal constructor(
                 ?.let { prefs[Keys.ACCENT] = it }
                 ?: prefs.remove(Keys.ACCENT)
             prefs[Keys.TINT] = settings.tintBackground
+            prefs[Keys.DYNAMIC_COLOR] = settings.dynamicColor
             prefs[Keys.THEME_MODE] = settings.themeMode.code
             prefs[Keys.DOCK_ALPHA_LIGHT] = settings.dockSurfaceAlphaLight.coerceIn(0f, 0.8f)
             prefs[Keys.DOCK_ALPHA_DARK] = settings.dockSurfaceAlphaDark.coerceIn(0f, 0.8f)

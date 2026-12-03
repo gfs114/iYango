@@ -71,6 +71,7 @@ fun AppUpdateScreen(
     viewModel: AppUpdateViewModel = hiltViewModel(),
     onInstallApk: ((String) -> InstallApkResult)? = null,
     onOpenExternalUrl: ((String) -> Unit)? = null,
+    onOpenWhatsNew: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val checkState by viewModel.checkState.collectAsStateWithLifecycle()
@@ -116,6 +117,13 @@ fun AppUpdateScreen(
                 navigationIcon = {
                     GlassTopBarIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (onOpenWhatsNew != null) {
+                        TextButton(onClick = onOpenWhatsNew) {
+                            Text("本次更新")
+                        }
                     }
                 },
             )

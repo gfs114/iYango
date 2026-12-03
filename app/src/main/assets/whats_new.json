@@ -1,0 +1,6 @@
+{
+  "versionCode": 10,
+  "versionName": "1.6",
+  "publishedAt": "2026-12-03",
+  "releaseNotes": "### 新增\n- Android 13+ 桌面单色主题图标与 Android 12+ 原生启动屏\n- 外观设置新增 Material You 动态取色，支持跟随系统壁纸\n- 课表图片、学期海报与分享二维码免权限直接保存到系统相册\n- 全局语义触感反馈，覆盖开关、滑杆、底栏与首页排序\n- 覆盖升级首次打开展示全屏更新说明页\n\n### 优化\n- AI 助理、AI 识图导课与相册识码统一接入系统 Photo Picker\n- 拆分独立 CSV 课表解析器，清理 WakeUp 专有导入入口与文案"
+}

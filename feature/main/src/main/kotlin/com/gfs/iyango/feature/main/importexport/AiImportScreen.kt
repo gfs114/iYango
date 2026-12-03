@@ -5,6 +5,7 @@ package com.gfs.iyango.feature.main.importexport
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -167,7 +168,7 @@ fun AiImportScreen(
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
+        ActivityResultContracts.PickMultipleVisualMedia(AiImportViewModel.MAX_IMAGES),
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
@@ -265,7 +266,11 @@ fun AiImportScreen(
                 viewModel.error.value = "无法启动相机：${it.message ?: "未知错误"}"
             }
         },
-        onGalleryClick = { imagePickerLauncher.launch(arrayOf("image/*")) },
+        onGalleryClick = {
+            imagePickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
         onRemoveImage = viewModel::removeImage,
         onTextInputChange = { viewModel.textInput.value = it },
         onStartParse = viewModel::startParse,

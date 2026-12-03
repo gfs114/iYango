@@ -3,6 +3,8 @@ package com.gfs.iyango.feature.main.summary
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gfs.iyango.core.domain.GalleryExportPort
+import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.ScheduleDataPort
 import com.gfs.iyango.core.domain.SchoolAuthPort
@@ -69,6 +71,7 @@ class SemesterSummaryViewModel @Inject constructor(
     private val gradeRepository: GradeRepositoryPort,
     private val schoolTimetable: SchoolTimetablePort,
     private val termBrowseCache: TermBrowseCachePort,
+    private val galleryExport: GalleryExportPort,
 ) : ViewModel() {
 
     private data class ScheduleSnapshotData(
@@ -352,6 +355,10 @@ class SemesterSummaryViewModel @Inject constructor(
         if (optionId.isBlank() || userSelectedOptionId.value == optionId) return
         userSelectedOptionId.value = optionId
     }
+
+    /** 海报 PNG 字节直存系统相册（P0-5.1）；不支持时由 Screen 回退 SAF。 */
+    suspend fun savePosterToGallery(pngBytes: ByteArray, displayName: String): GalleryExportResult =
+        galleryExport.saveToGallery(pngBytes, displayName)
 
     suspend fun renderPoster(
         report: SemesterSummaryReport,

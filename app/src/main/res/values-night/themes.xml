@@ -3,4 +3,11 @@
     <style name="Base.Theme.IYango" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Android 12+ 原生启动屏（夜间）：背景与首屏语义背景一致，图标复用前景图标。 -->
+    <style name="Theme.IYango.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.IYango</item>
+    </style>
 </resources>

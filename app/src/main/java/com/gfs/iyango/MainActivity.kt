@@ -6,28 +6,32 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.gfs.iyango.core.domain.AiAssistantShareBus
 import com.gfs.iyango.core.domain.AiAssistantSharePayload
 import com.gfs.iyango.core.domain.AiFileAttachment
 import com.gfs.iyango.core.domain.AiImagePayload
+import com.gfs.iyango.core.domain.AppAppearanceSnapshot
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
 import com.gfs.iyango.core.domain.ScheduleShareCodec
-import com.gfs.iyango.core.domain.WakeUpInputKind
-import com.gfs.iyango.core.domain.WakeUpShareDetector
+import com.gfs.iyango.core.domain.WhatsNewPort
+
 import com.gfs.iyango.feature.main.IYangoMainApp
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
 import com.gfs.iyango.platform.android.LaunchIntents
 import com.gfs.iyango.platform.android.ReminderIntents
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -49,6 +53,11 @@ import kotlinx.coroutines.withContext
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var whatsNew: WhatsNewPort
+
+    private val splashHandoff = SplashLogoHandoff()
 
     /** 通知点击待跳转课程；Compose 消费后清空。 */
     private val pendingCourseId = MutableStateFlow<Long?>(null)
@@ -139,8 +148,7 @@ class MainActivity : ComponentActivity() {
             ?.trim()
             .orEmpty()
         if (sharedScheduleText.isNotEmpty() &&
-            (ScheduleShareCodec.containsPotentialToken(sharedScheduleText) ||
-                WakeUpShareDetector.detect(sharedScheduleText) != WakeUpInputKind.OTHER)
+            ScheduleShareCodec.containsPotentialToken(sharedScheduleText)
         ) {
             intent?.action = null
             intent?.removeExtra(Intent.EXTRA_TEXT)
@@ -327,6 +335,30 @@ class MainActivity : ComponentActivity() {
     )
 
     companion object {
+        /** 启动屏就绪保底：外观快照超过该时长仍未发射也放行，避免卡屏。 */
+        internal const val SPLASH_KEEP_TIMEOUT_MS = 300L
+
+        /** 一镜到底锚点测量等待上限：超时则直接放行并回退常规淡出。 */
+        internal const val SPLASH_HANDOFF_WAIT_MS = 220L
+
+        /** 启动屏退场淡出时长。 */
+        private const val SPLASH_EXIT_FADE_MS = 180L
+
+        /**
+         * 启动屏停留判定：仅冷启动且未超过总超时上限时，等待主题外观快照就绪（及更新页
+         * 一镜到底锚点首帧测量完成）；返回 `false` 即放行首帧绘制，避免重建/就绪/超时卡屏。
+         */
+        internal fun shouldKeepSplashOnScreen(
+            isColdStart: Boolean,
+            themeSettingsReady: Boolean,
+            elapsedMs: Long,
+            awaitingHandoffTarget: Boolean = false,
+        ): Boolean {
+            if (!isColdStart || elapsedMs > SPLASH_KEEP_TIMEOUT_MS) return false
+            if (!themeSettingsReady) return true
+            return awaitingHandoffTarget && elapsedMs <= SPLASH_HANDOFF_WAIT_MS
+        }
+
         private val SHARE_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
         private val SHARE_FILE_EXTENSIONS = setOf(
             "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
@@ -385,9 +417,66 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // SplashScreen 必须在 super.onCreate 之前安装；Hilt 注入在 super.onCreate 期间完成。
+        val splash = installSplashScreen()
+        val splashAnchorElapsed = SystemClock.elapsedRealtime()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) consumeNavigationIntent(intent)
+
+        val isColdStart = savedInstanceState == null
+        val hasSyncWhatsNew = if (isColdStart) whatsNew.evaluateSyncOnLaunch() != null else false
+        if (isColdStart) {
+            lifecycleScope.launch { whatsNew.resolveRemoteFallbackIfNeeded() }
+        }
+        val armSplashHandoff = hasSyncWhatsNew &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            AppAppearanceSnapshot.appPreferences.animationsEnabled
+
+        splash.setKeepOnScreenCondition {
+            shouldKeepSplashOnScreen(
+                isColdStart = isColdStart,
+                themeSettingsReady = AppAppearanceSnapshot.themeSettingsReady,
+                elapsedMs = SystemClock.elapsedRealtime() - splashAnchorElapsed,
+                awaitingHandoffTarget = armSplashHandoff && splashHandoff.targetIconBounds == null,
+            )
+        }
+        if (isColdStart) {
+            splash.setOnExitAnimationListener { provider ->
+                var removed = false
+                fun finishSplash() {
+                    if (removed) return
+                    removed = true
+                    provider.remove()
+                    // 部分系统移除 Splash 窗口后会重置边到边状态，清理完成后重申一次。
+                    enableEdgeToEdge()
+                }
+                val handedOff = armSplashHandoff &&
+                    AppAppearanceSnapshot.appPreferences.animationsEnabled &&
+                    splashHandoff.animate(
+                        provider = provider,
+                        density = resources.displayMetrics.density,
+                        durationMs = SplashLogoHandoff.DEFAULT_DURATION_MS,
+                        onComplete = ::finishSplash,
+                    )
+                if (!handedOff) {
+                    splashHandoff.resetImmediate()
+                    provider.view.animate()
+                        .alpha(0f)
+                        .setDuration(SPLASH_EXIT_FADE_MS)
+                        .setListener(
+                            object : android.animation.AnimatorListenerAdapter() {
+                                override fun onAnimationEnd(animation: android.animation.Animator) = finishSplash()
+                                override fun onAnimationCancel(animation: android.animation.Animator) = finishSplash()
+                            },
+                        )
+                        .start()
+                }
+            }
+        } else {
+            splashHandoff.resetImmediate()
+        }
+
+        if (isColdStart) consumeNavigationIntent(intent)
         setContent {
             IYangoActivityHost { settings, onThemeSettingsChange ->
                 val pendingCourse by pendingCourseId.collectAsStateWithLifecycle()
@@ -403,6 +492,10 @@ class MainActivity : ComponentActivity() {
                     onPendingTabConsumed = { pendingTab.value = null },
                     pendingRoute = pendingRouteState,
                     onPendingRouteConsumed = { pendingRoute.value = null },
+                    whatsNewSplashHandoffArmed = armSplashHandoff,
+                    whatsNewIconAlpha = { splashHandoff.targetIconAlpha.floatValue },
+                    whatsNewContentProgress = { splashHandoff.contentProgress.floatValue },
+                    onWhatsNewIconBoundsChanged = { splashHandoff.targetIconBounds = it },
                 )
             }
         }

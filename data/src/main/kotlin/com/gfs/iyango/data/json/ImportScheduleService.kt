@@ -130,14 +130,11 @@ class ImportScheduleService @Inject constructor(
             trimmed.contains("BEGIN:VCALENDAR", ignoreCase = true) -> {
                 IcsScheduleParser.parse(text)
             }
-            looksLikeWakeUp(trimmed) -> {
-                WakeUpScheduleParser.parseWakeUpFile(text)
-            }
             trimmed.startsWith("{") || trimmed.startsWith("[") -> {
                 ScheduleJsonParser.parse(text)
             }
             trimmed.contains(',') -> {
-                WakeUpScheduleParser.parseCsv(bytes)
+                CsvScheduleParser.parse(bytes)
             }
             else -> {
                 ScheduleJsonParser.parse(text)
@@ -167,15 +164,6 @@ class ImportScheduleService @Inject constructor(
         )
     }
 
-    private fun looksLikeWakeUp(trimmed: String): Boolean {
-        val lines = trimmed.split(Regex("\r?\n")).map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.size < 5) return false
-        val firstThree = lines.take(3)
-        return firstThree.any { it.startsWith("{") } &&
-            firstThree.any { it.startsWith("[") } &&
-            lines[3].startsWith("[") &&
-            lines[4].startsWith("[")
-    }
 
     /**
      * 为每条安排生成稳定行键。

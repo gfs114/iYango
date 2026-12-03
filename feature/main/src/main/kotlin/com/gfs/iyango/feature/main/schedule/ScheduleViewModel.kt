@@ -1133,15 +1133,15 @@ class ScheduleViewModel constructor(
         val temporaryDays: List<TemporaryDay>,
     )
 
-    private companion object {
+    internal companion object {
         const val SCHOOL_SYNC_SUCCESS = "教务课表同步成功，已保存到本地"
         /** 无学期信息时的展示周兜底。 */
-        const val DEFAULT_DISPLAY_WEEK = 1
+        private const val DEFAULT_DISPLAY_WEEK = 1
 
         /** 无学期信息时的切周上界兜底。 */
-        const val DEFAULT_TOTAL_WEEKS = 20
+        private const val DEFAULT_TOTAL_WEEKS = 20
 
         /** 当前时间指示器与运行状态的刷新周期（ui-baseline §3：30s）。 */
-        const val NOW_TICK_MILLIS = 30_000L
+        private const val NOW_TICK_MILLIS = 30_000L
     }
 }

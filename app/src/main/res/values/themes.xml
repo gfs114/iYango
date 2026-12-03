@@ -5,4 +5,11 @@
     </style>
 
     <style name="Theme.IYango" parent="Base.Theme.IYango" />
+
+    <!-- Android 12+ 原生启动屏：背景与首屏语义背景一致，图标复用前景图标，退场后切回 Theme.IYango。 -->
+    <style name="Theme.IYango.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.IYango</item>
+    </style>
 </resources>

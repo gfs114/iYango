@@ -41,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +78,8 @@ import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.core.model.NavigationLayout
 import com.gfs.iyango.feature.main.about.AppUpdateDialog
 import com.gfs.iyango.feature.main.about.AppUpdateViewModel
+import com.gfs.iyango.feature.main.about.WhatsNewOverlayHost
+import com.gfs.iyango.feature.main.about.WhatsNewViewModel
 import com.gfs.iyango.feature.main.grades.GradesScreen
 import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTab
 import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTabs
@@ -160,6 +164,10 @@ fun IYangoMainApp(
     onPendingTabConsumed: () -> Unit = {},
     pendingRoute: String? = null,
     onPendingRouteConsumed: () -> Unit = {},
+    whatsNewSplashHandoffArmed: Boolean = false,
+    whatsNewIconAlpha: () -> Float = { 1f },
+    whatsNewContentProgress: () -> Float = { 1f },
+    onWhatsNewIconBoundsChanged: (Rect) -> Unit = {},
 ) {
     val destinations = remember { listOf(
         MainDestination(route = "today", label = "今日", icon = Icons.Filled.Home),
@@ -177,6 +185,12 @@ fun IYangoMainApp(
     val activeConnection by schoolViewModel.activeConnection.collectAsStateWithLifecycle()
     val appUpdateViewModel: AppUpdateViewModel = hiltViewModel()
     val updatePromptRelease by appUpdateViewModel.promptRelease.collectAsStateWithLifecycle()
+    val whatsNewViewModel: WhatsNewViewModel = hiltViewModel()
+    val pendingWhatsNew by whatsNewViewModel.pendingRelease.collectAsStateWithLifecycle()
+    var whatsNewExitProgress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pendingWhatsNew?.versionCode) {
+        whatsNewExitProgress = 0f
+    }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockFootprint = DockHeight + navBarBottom + DockBreathing
@@ -398,91 +412,118 @@ fun IYangoMainApp(
             } else {
                 contentBackdrop
             }
-            if (sideNavigation) {
-                Row(Modifier.fillMaxSize()) {
-                    SideNavigation(
-                        destinations = destinations,
-                        selectedIndex = selectedTab,
-                        onSelect = ::selectTab,
-                        interactive = true,
-                        animationsEnabled = motionEnabled,
-                        modifier = Modifier.fillMaxHeight(),
-                    )
+            // 同窗口景深联动：更新页退场时底层主壳由 0.97f 同步落位至 1f；常态零图层开销。
+            val mainShellDepthModifier = if (pendingWhatsNew != null && motionEnabled) {
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = 0.97f + 0.03f * whatsNewExitProgress.coerceIn(0f, 1f)
+                        scaleX = s
+                        scaleY = s
+                    }
+            } else {
+                Modifier.fillMaxSize()
+            }
+            Box(mainShellDepthModifier) {
+                if (sideNavigation) {
+                    Row(Modifier.fillMaxSize()) {
+                        SideNavigation(
+                            destinations = destinations,
+                            selectedIndex = selectedTab,
+                            onSelect = ::selectTab,
+                            interactive = true,
+                            animationsEnabled = motionEnabled,
+                            modifier = Modifier.fillMaxHeight(),
+                        )
+                        RetainedMainTabs(
+                            selectedIndex = selectedTab,
+                            prewarmVisitedMask = prewarmVisitedMask,
+                            animateSwitch = motionEnabled,
+                            content = tabContent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .layerBackdrop(contentBackdrop),
+                        )
+                    }
+                } else {
                     RetainedMainTabs(
                         selectedIndex = selectedTab,
                         prewarmVisitedMask = prewarmVisitedMask,
                         animateSwitch = motionEnabled,
                         content = tabContent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .layerBackdrop(contentBackdrop),
+                        modifier = Modifier.layerBackdrop(contentBackdrop),
                     )
                 }
-            } else {
-                RetainedMainTabs(
-                    selectedIndex = selectedTab,
-                    prewarmVisitedMask = prewarmVisitedMask,
-                    animateSwitch = motionEnabled,
-                    content = tabContent,
-                    modifier = Modifier.layerBackdrop(contentBackdrop),
-                )
-            }
-            if (showDock) {
-                val dockVisible = dockAutoHide.visible
-                val target = if (dockVisible) 1f else 0f
-                val dockFraction = if (motionEnabled) animateFloatAsState(
-                    target, tween(AppMotion.Expand), label = "dockVisibility",
-                ) else rememberUpdatedState(target)
-                val dockPlaced by remember(dockFraction) { derivedStateOf { dockFraction.value > 0f } }
-                if (dockVisible || dockPlaced) Box(
-                    Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                        alpha = dockFraction.value
-                        translationY = size.height * (1f - alpha)
-                    }.then(if (dockVisible) Modifier else Modifier.clearAndSetSemantics {})
-                        .blockInputWhenInactive(dockVisible),
-                ) {
-                    LiquidBottomTabs(
-                        selectedTabIndex = selectedTabIndexGetter,
-                        interactive = dockVisible,
-                        onTabSelected = ::selectTab,
-                        backdrop = dockBackdrop,
-                        tabsCount = destinations.size,
-                        surfaceAlphaLight = themeSettings.dockSurfaceAlphaLight,
-                        surfaceAlphaDark = themeSettings.dockSurfaceAlphaDark,
-                        glassSettings = themeSettings.dockGlass,
-                        modifier = Modifier
-                            .padding(horizontal = DockHorizontalMargin)
-                            // [酷安实测对齐] 只避让底部系统内边距，左右保持 20dp（酷安生产页 65px@3.25），
-                            // 不再叠加 side safe inset，否则实际边距会变成 35dp、整条比酷安窄 30dp。
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                if (showDock) {
+                    val dockVisible = dockAutoHide.visible
+                    val target = if (dockVisible) 1f else 0f
+                    val dockFraction = if (motionEnabled) animateFloatAsState(
+                        target, tween(AppMotion.Expand), label = "dockVisibility",
+                    ) else rememberUpdatedState(target)
+                    val dockPlaced by remember(dockFraction) { derivedStateOf { dockFraction.value > 0f } }
+                    if (dockVisible || dockPlaced) Box(
+                        Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                            alpha = dockFraction.value
+                            translationY = size.height * (1f - alpha)
+                        }.then(if (dockVisible) Modifier else Modifier.clearAndSetSemantics {})
+                            .blockInputWhenInactive(dockVisible),
                     ) {
-                        // [酷安对齐] 选中项图标/文字用主题强调色（酷安生产页实测：选中 tab 为 accent）。
-                        destinations.forEachIndexed { index, destination ->
-                            LiquidBottomTab(
-                                index = index,
-                                selected = index == selectedTab,
-                            ) {
-                                DockTabContent(
-                                    destination = destination,
+                        LiquidBottomTabs(
+                            selectedTabIndex = selectedTabIndexGetter,
+                            interactive = dockVisible,
+                            onTabSelected = ::selectTab,
+                            backdrop = dockBackdrop,
+                            tabsCount = destinations.size,
+                            surfaceAlphaLight = themeSettings.dockSurfaceAlphaLight,
+                            surfaceAlphaDark = themeSettings.dockSurfaceAlphaDark,
+                            glassSettings = themeSettings.dockGlass,
+                            modifier = Modifier
+                                .padding(horizontal = DockHorizontalMargin)
+                                // [酷安实测对齐] 只避让底部系统内边距，左右保持 20dp（酷安生产页 65px@3.25），
+                                // 不再叠加 side safe inset，否则实际边距会变成 35dp、整条比酷安窄 30dp。
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                        ) {
+                            // [酷安对齐] 选中项图标/文字用主题强调色（酷安生产页实测：选中 tab 为 accent）。
+                            destinations.forEachIndexed { index, destination ->
+                                LiquidBottomTab(
+                                    index = index,
                                     selected = index == selectedTab,
-                                )
+                                ) {
+                                    DockTabContent(
+                                        destination = destination,
+                                        selected = index == selectedTab,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-            updatePromptRelease?.let { release ->
-                AppUpdateDialog(
+            if (pendingWhatsNew == null) {
+                updatePromptRelease?.let { release ->
+                    AppUpdateDialog(
+                        release = release,
+                        onDismiss = appUpdateViewModel::dismissPrompt,
+                        onIgnore = appUpdateViewModel::ignoreVersion,
+                        onOpenUpdatePage = {
+                            if (!release.forceUpdate) {
+                                appUpdateViewModel.dismissPrompt()
+                            }
+                            openRoute("appupdate")
+                        },
+                    )
+                }
+            }
+            pendingWhatsNew?.let { release ->
+                WhatsNewOverlayHost(
                     release = release,
-                    onDismiss = appUpdateViewModel::dismissPrompt,
-                    onIgnore = appUpdateViewModel::ignoreVersion,
-                    onOpenUpdatePage = {
-                        if (!release.forceUpdate) {
-                            appUpdateViewModel.dismissPrompt()
-                        }
-                        openRoute("appupdate")
-                    },
+                    splashHandoffArmed = whatsNewSplashHandoffArmed,
+                    iconAlpha = whatsNewIconAlpha,
+                    contentProgress = whatsNewContentProgress,
+                    onIconBoundsChanged = onWhatsNewIconBoundsChanged,
+                    onExitProgressChanged = { whatsNewExitProgress = it },
+                    onFinished = whatsNewViewModel::markSeen,
                 )
             }
         }

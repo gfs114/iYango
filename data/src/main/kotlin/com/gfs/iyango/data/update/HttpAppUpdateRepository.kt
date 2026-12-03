@@ -10,6 +10,7 @@ import com.gfs.iyango.core.domain.AppUpdateRelease
 import com.gfs.iyango.core.domain.AppVersionComparator
 import com.gfs.iyango.core.domain.DiagnosticLogPort
 import com.gfs.iyango.core.domain.UpdateDownloadMirror
+import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.model.DiagnosticEvent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
@@ -71,6 +72,7 @@ class HttpAppUpdateRepository internal constructor(
         destFile: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit,
     ) -> Unit = ::defaultHttpDownload,
+    private val onCacheUpcomingReleaseNotes: (AppUpdateRelease) -> Unit = {},
 ) : AppUpdatePort {
 
     @Inject
@@ -78,6 +80,7 @@ class HttpAppUpdateRepository internal constructor(
         @ApplicationContext context: Context,
         diagnostics: DiagnosticLogPort,
         clock: Clock,
+        whatsNew: WhatsNewPort,
     ) : this(
         diagnostics = diagnostics,
         clock = clock,
@@ -87,6 +90,14 @@ class HttpAppUpdateRepository internal constructor(
         defaultEndpointProvider = { AppUpdateConfig.UPDATE_CHECK_URL },
         httpGet = ::defaultHttpGet,
         downloadCacheDirProvider = { File(context.cacheDir, "app_updates") },
+        onCacheUpcomingReleaseNotes = { release ->
+            whatsNew.cachePendingReleaseNotes(
+                versionCode = release.versionCode,
+                versionName = release.versionName,
+                releaseNotes = release.releaseNotes,
+                publishedAt = release.publishedAt,
+            )
+        },
     )
 
     private val mutex = Mutex()
@@ -246,6 +257,7 @@ class HttpAppUpdateRepository internal constructor(
     }
 
     override fun startDownload(release: AppUpdateRelease) {
+        runCatching { onCacheUpcomingReleaseNotes(release) }
         val versionKey = release.versionKey
         val rawUrl = release.downloadUrl.trim()
         if (!AppUpdateManifestParser.isSafeExternalUrl(rawUrl)) {
@@ -510,7 +522,7 @@ class HttpAppUpdateRepository internal constructor(
         const val KEY_CUSTOM_ENDPOINT = "custom_endpoint_override"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_AUTO_CHECK_ENABLED = "auto_check_enabled"
-        const val FALLBACK_VERSION_NAME = "1.5"
+        const val FALLBACK_VERSION_NAME = "1.6"
         const val LAUNCH_GUARD_MILLIS = 10_000L
         const val MAX_BODY_BYTES = 512 * 1024
         const val PROGRESS_THROTTLE_NANOS = 120_000_000L

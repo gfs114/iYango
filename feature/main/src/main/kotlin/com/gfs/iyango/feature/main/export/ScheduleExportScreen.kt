@@ -6,6 +6,7 @@ import com.gfs.iyango.core.designsystem.component.GlassScaffold
 import com.gfs.iyango.core.designsystem.component.GlassTopBar
 import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
 import com.gfs.iyango.core.designsystem.component.GlassTopBarTextButton
+import com.gfs.iyango.core.domain.GalleryExportResult
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -120,8 +121,25 @@ fun ScheduleExportScreen(
             snackbar.showSnackbar("图片还未生成完成")
             return@LaunchedEffect
         }
-        imageBitmapToSave = bitmap
-        imageLauncher.launch(name)
+        // API 29+ 免权限直存相册；Unsupported（API 26–28）回退 SAF 文件选择器。
+        when (viewModel.saveImageToGallery()) {
+            is GalleryExportResult.Saved -> {
+                viewModel.consumePendingImage()
+                snackbar.showSnackbar("已保存到相册")
+            }
+            is GalleryExportResult.Failed -> {
+                viewModel.consumePendingImage()
+                snackbar.showSnackbar("保存到相册失败")
+            }
+            GalleryExportResult.Unsupported -> {
+                imageBitmapToSave = bitmap
+                imageLauncher.launch(name)
+            }
+            null -> {
+                viewModel.consumePendingImage()
+                snackbar.showSnackbar("图片还未生成完成")
+            }
+        }
     }
     LaunchedEffect(imageTarget, imageBitmapToSave) {
         val uri = imageTarget ?: return@LaunchedEffect

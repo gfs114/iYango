@@ -47,6 +47,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -83,6 +84,8 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidAlertDialog
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidDropdownMenu
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidFilterChip
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
@@ -150,6 +153,16 @@ fun ScheduleScreen(
     val dualComparison by viewModel.dualComparison.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
     val message by viewModel.message.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
     val pullMessage by viewModel.pullMessage.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+
+    // 教务同步成功跃迁触感：rememberSaveable 避免旋转重建重复触发。
+    val haptics = rememberAppHaptics()
+    var lastSyncHapticMessage by rememberSaveable { mutableStateOf(message) }
+    LaunchedEffect(message) {
+        if (message == ScheduleViewModel.SCHOOL_SYNC_SUCCESS && message != lastSyncHapticMessage) {
+            haptics.perform(AppHaptic.CONFIRM)
+        }
+        lastSyncHapticMessage = message
+    }
 
     // 刷新结果与操作提示以顶部胶囊展示；非活动标签页的下拉提示直接消费；会话过期转教务账号页。
     LaunchedEffect(pullMessage, pullActive) {

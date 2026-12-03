@@ -1,4 +1,6 @@
 <resources>
+    <!-- SplashScreen 背景（与 core/designsystem SemanticAppBackgroundLight 一致）。 -->
+    <color name="splash_background">#FFF2F1F6</color>
     <color name="widget_surface">#F7F7FA</color>
     <color name="widget_surface_transparent">#B3F7F7FA</color>
     <color name="widget_glass_top">#47FFFFFF</color>

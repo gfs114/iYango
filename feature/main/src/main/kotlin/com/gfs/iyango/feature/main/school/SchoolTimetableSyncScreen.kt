@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.designsystem.component.SectionCard
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.domain.SchoolSyncArrangement
 import com.gfs.iyango.core.domain.SchoolSyncGroup
 import com.gfs.iyango.core.domain.SchoolSyncPreview
@@ -82,6 +85,23 @@ fun SchoolTimetableSyncScreen(
     val summary by viewModel.summary.collectAsStateWithLifecycle()
 
     var showDatePicker by remember { mutableStateOf(false) }
+
+    // 同步结果语义触感：成功确认 / 失败拒绝；rememberSaveable 防止旋转重建重复触发。
+    val haptics = rememberAppHaptics()
+    var lastHapticMessage by rememberSaveable { mutableStateOf(message) }
+    var lastHapticError by rememberSaveable { mutableStateOf(error) }
+    LaunchedEffect(message) {
+        if (message != null && message != lastHapticMessage) {
+            haptics.perform(AppHaptic.CONFIRM)
+        }
+        lastHapticMessage = message
+    }
+    LaunchedEffect(error) {
+        if (error != null && error != lastHapticError) {
+            haptics.perform(AppHaptic.REJECT)
+        }
+        lastHapticError = error
+    }
 
     LaunchedEffect(connection?.id) {
         viewModel.onConnectionAvailable(connection?.id)

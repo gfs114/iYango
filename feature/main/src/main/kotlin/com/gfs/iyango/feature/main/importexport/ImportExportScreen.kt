@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -63,8 +65,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.designsystem.component.SectionCard
+import com.gfs.iyango.core.designsystem.motion.AppHaptic
+import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
+import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.ImportWriteMode
 import com.gfs.iyango.core.domain.QrEncodeResult
 import com.gfs.iyango.core.domain.ScheduleImportItem
@@ -110,7 +115,25 @@ fun ImportExportScreen(
     val doneMessage by viewModel.doneMessage.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    val wakeUpTokenGuidance by viewModel.wakeUpTokenGuidance.collectAsStateWithLifecycle()
+
+    // 导入提交成功 / 失败语义触感；rememberSaveable 防止旋转重建重复触发。
+    val haptics = rememberAppHaptics()
+    var lastDoneHaptic by rememberSaveable { mutableStateOf(doneMessage) }
+    var lastErrorHaptic by rememberSaveable { mutableStateOf(error ?: readError) }
+    LaunchedEffect(doneMessage) {
+        if (doneMessage != null && doneMessage != lastDoneHaptic) {
+            haptics.perform(AppHaptic.CONFIRM)
+        }
+        lastDoneHaptic = doneMessage
+    }
+    val combinedError = error ?: readError
+    LaunchedEffect(combinedError) {
+        if (combinedError != null && combinedError != lastErrorHaptic) {
+            haptics.perform(AppHaptic.REJECT)
+        }
+        lastErrorHaptic = combinedError
+    }
+
 
     // SAF：导出创建文件。回调只登记目标 Uri，实际写入由下方 LaunchedEffect 在 IO 线程执行。
     var exportTargetUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -149,7 +172,7 @@ fun ImportExportScreen(
     }
 
     val qrGalleryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
+        ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
             scope.launch {
@@ -188,7 +211,43 @@ fun ImportExportScreen(
         }
     }
     LaunchedEffect(pendingQrSaveName) {
-        pendingQrSaveName?.let { qrSaveLauncher.launch(it) }
+        val name = pendingQrSaveName ?: return@LaunchedEffect
+        val ready = shareState?.qrResult as? QrEncodeResult.Ready
+        if (ready == null) {
+            viewModel.consumePendingQrSave()
+            snackbar.showSnackbar("二维码尚未生成")
+            return@LaunchedEffect
+        }
+        // API 29+ 免权限直存相册；Unsupported（API 26–28）回退 SAF 文件选择器。
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching {
+                val bitmap = renderQrBitmap(ready.matrix)
+                try {
+                    java.io.ByteArrayOutputStream().use { out ->
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "图片编码失败" }
+                        out.toByteArray()
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }.getOrNull()
+        }
+        val result = if (bytes != null) {
+            viewModel.saveQrImageToGallery(bytes, name.removeSuffix(".png"))
+        } else {
+            GalleryExportResult.Failed("图片编码失败")
+        }
+        when (result) {
+            is GalleryExportResult.Saved -> {
+                viewModel.consumePendingQrSave()
+                snackbar.showSnackbar("已保存到相册")
+            }
+            is GalleryExportResult.Failed -> {
+                viewModel.consumePendingQrSave()
+                snackbar.showSnackbar("保存到相册失败")
+            }
+            GalleryExportResult.Unsupported -> qrSaveLauncher.launch(name)
+        }
     }
     LaunchedEffect(qrSaveUri, shareState) {
         val uri = qrSaveUri ?: return@LaunchedEffect
@@ -265,7 +324,7 @@ fun ImportExportScreen(
                     LiquidOutlinedButton(
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text("从文件导入（JSON / ICS / WakeUp / CSV）") }
+                    ) { Text("从文件导入（JSON / ICS / CSV）") }
                     LiquidOutlinedButton(
                         onClick = {
                             importCodeInput = ""
@@ -282,7 +341,11 @@ fun ImportExportScreen(
                             modifier = Modifier.weight(1f).height(48.dp),
                         ) { Text("扫码导入") }
                         LiquidOutlinedButton(
-                            onClick = { qrGalleryLauncher.launch("image/*") },
+                            onClick = {
+                                qrGalleryLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
                             modifier = Modifier.weight(1f).height(48.dp),
                         ) { Text("相册识码") }
                     }
@@ -421,7 +484,7 @@ fun ImportExportScreen(
                         onValueChange = { importCodeInput = it },
                         minLines = 3,
                         maxLines = 6,
-                        placeholder = { Text("粘贴 iYango 口令或 WakeUp 导出文本") },
+                        placeholder = { Text("粘贴 iYango 课表口令") },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LiquidOutlinedButton(
@@ -454,40 +517,14 @@ fun ImportExportScreen(
                 viewModel.importFromShareCode(decoded)
             },
             onPickFromGallery = {
-                qrGalleryLauncher.launch("image/*")
+                qrGalleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
             },
             onDismiss = { showQrScanner = false },
         )
     }
 
-    if (wakeUpTokenGuidance) {
-        LiquidAlertDialog(
-            onDismissRequest = viewModel::dismissWakeUpTokenGuidance,
-            title = { Text("导入 WakeUp 课表", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text("WakeUp 云端短口令仅限 WakeUp 客户端读取；可在 WakeUp 中导出 .wakeup_schedule 文件分享导入，或直接截图课表交由 AI 识别导入。")
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            viewModel.dismissWakeUpTokenGuidance()
-                            onOpenAiImport()
-                        },
-                    ) { Text("截图给 AI 导入") }
-                    TextButton(
-                        onClick = {
-                            viewModel.dismissWakeUpTokenGuidance()
-                            importLauncher.launch(arrayOf("*/*"))
-                        },
-                    ) { Text("选择文件") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissWakeUpTokenGuidance) { Text("取消") }
-            },
-        )
-    }
 }
 
 private fun copyShareText(context: Context, text: String): Boolean =

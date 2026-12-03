@@ -23,8 +23,8 @@ android {
         applicationId = "com.gfs.iyango"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.5"
+        versionCode = 10
+        versionName = "1.6"
     }
 
     signingConfigs {
@@ -82,13 +82,14 @@ composeCompiler {
 }
 
 // AGP 9 不再提供 outputFileName：assembleRelease 结束后把产物改名为 iYango-release*.apk。
-val releaseApkDir = layout.buildDirectory.dir("outputs/apk/release")
+// 配置缓存兼容：DirectoryProperty 可序列化，任务类不捕获脚本对象引用。
+abstract class RenameReleaseApkTask : DefaultTask() {
+    @get:Internal
+    abstract val apkDir: DirectoryProperty
 
-val renameReleaseApk = tasks.register("renameReleaseApk") {
-    group = "build"
-    description = "把 app-release*.apk 重命名为 iYango-release*.apk"
-    doLast {
-        val dir = releaseApkDir.get().asFile
+    @TaskAction
+    fun rename() {
+        val dir = apkDir.get().asFile
         dir.listFiles { file -> file.isFile && file.name.startsWith("app-release") }
             ?.forEach { file ->
                 val target = File(dir, file.name.replaceFirst("app-release", "iYango-release"))
@@ -98,6 +99,12 @@ val renameReleaseApk = tasks.register("renameReleaseApk") {
                 }
             }
     }
+}
+
+val renameReleaseApk = tasks.register<RenameReleaseApkTask>("renameReleaseApk") {
+    group = "build"
+    description = "把 app-release*.apk 重命名为 iYango-release*.apk"
+    apkDir.set(layout.buildDirectory.dir("outputs/apk/release"))
 }
 
 tasks.matching { it.name == "assembleRelease" }.configureEach {
@@ -113,6 +120,7 @@ dependencies {
     implementation(project(":platform:android"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
