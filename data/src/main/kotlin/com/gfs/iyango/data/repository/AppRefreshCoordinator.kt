@@ -35,9 +35,25 @@ import kotlinx.coroutines.flow.update
 @Singleton
 class RefreshHandlerRegistry @Inject constructor() {
     private val handlers = ConcurrentHashMap<RefreshResource, RefreshHandler>()
+    private val factories = ConcurrentHashMap<RefreshResource, () -> RefreshHandler>()
+
     fun register(handler: RefreshHandler) { handlers[handler.resource] = handler }
-    fun unregister(resource: RefreshResource) { handlers.remove(resource) }
-    fun find(resource: RefreshResource): RefreshHandler? = handlers[resource]
+
+    /**
+     * 惰性登记：只在真正需要刷新时才创建 handler。
+     * 后台进程（如成绩闹钟）冷启时不会经过前台回调，必须由 Application 在 onCreate 阶段登记工厂。
+     */
+    fun registerFactory(resource: RefreshResource, factory: () -> RefreshHandler) {
+        factories[resource] = factory
+    }
+
+    fun unregister(resource: RefreshResource) {
+        handlers.remove(resource)
+        factories.remove(resource)
+    }
+
+    fun find(resource: RefreshResource): RefreshHandler? =
+        handlers[resource] ?: factories[resource]?.invoke()?.also { handlers[resource] = it }
 }
 
 /** 同条件共享请求；只有当前会话、前台代次及该资源最新请求可以发布状态。 */
@@ -101,7 +117,7 @@ class AppRefreshCoordinator @Inject constructor(
     override suspend fun refresh(resource: RefreshResource, queryFingerprint: String): RefreshTaskState {
         val run = synchronized(lock) {
             val key = RefreshKey(resource, queryFingerprint, foregroundGeneration, sessionRevision)
-            inFlight[key]?.takeIf { it.task.isActive } ?: run {
+            val activeRun = inFlight[key]?.takeIf { it.task.isActive } ?: run {
                 val id = ++nextRequestId
                 val initial = RefreshTaskState(
                     resource = resource, outcome = RefreshOutcome.RUNNING, startedAt = clock.millis(),
@@ -119,6 +135,8 @@ class AppRefreshCoordinator @Inject constructor(
                     task.start()
                 }
             }
+            activeRun.waiters++
+            activeRun
         }
         return try {
             // Bound the wait separately from the worker: blocking HTTP code may not cooperate
@@ -129,9 +147,17 @@ class AppRefreshCoordinator @Inject constructor(
                 run.task.cancel()
                 scope.launch { record(it, "Timeout") }
             }
-        } catch (cancelled: CancellationException) {
+        } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
             cancelledState(run.initial)
+        } finally {
+            synchronized(lock) {
+                run.waiters--
+                if (run.waiters == 0 && run.task.isActive) {
+                    finish(cancelledState(run.initial), run.id)
+                    run.task.cancel()
+                }
+            }
         }
     }
 
@@ -206,7 +232,9 @@ class AppRefreshCoordinator @Inject constructor(
         )) }
     }
 
-    private data class RefreshRun(val id: Long, val initial: RefreshTaskState, val task: Deferred<RefreshTaskState>)
+    private class RefreshRun(val id: Long, val initial: RefreshTaskState, val task: Deferred<RefreshTaskState>) {
+        var waiters: Int = 0
+    }
     private data class RefreshKey(
         val resource: RefreshResource, val queryFingerprint: String,
         val foregroundGeneration: Int, val sessionRevision: Int,

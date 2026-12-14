@@ -1,13 +1,20 @@
 package com.gfs.iyango.data.repository
 
+import com.gfs.iyango.core.domain.runSuspendCatching
+import com.gfs.iyango.core.domain.AppAppearanceSnapshot
 import com.gfs.iyango.core.domain.AppSettingsPort
+import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
 import com.gfs.iyango.core.domain.CalendarCoordinatorPort
 import com.gfs.iyango.core.domain.CreditProgressPort
+import com.gfs.iyango.core.domain.CustomFontStore
 import com.gfs.iyango.core.domain.DockGlassSettings
 import com.gfs.iyango.core.domain.GlassLayerSettings
 import com.gfs.iyango.core.domain.GlobalGlassSettings
 import com.gfs.iyango.core.domain.GradeMonitorCoordinatorPort
 import com.gfs.iyango.core.domain.LiquidGlassPreset
+import com.gfs.iyango.core.domain.MAX_SETTINGS_BACKUP_BYTES
+import com.gfs.iyango.core.domain.NoopAutoSilentCoordinator
+import com.gfs.iyango.core.domain.NoopCustomFontStore
 import com.gfs.iyango.core.domain.NoopGradeMonitorCoordinator
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.SchoolAuthPort
@@ -21,6 +28,7 @@ import com.gfs.iyango.core.domain.ThemeSettingsPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.domain.WallpaperStore
 import com.gfs.iyango.core.model.AppPreferences
+import com.gfs.iyango.core.model.AutoSilentMode
 import com.gfs.iyango.core.model.BingWallpaperTarget
 import com.gfs.iyango.core.model.CreditRecordAnchor
 import com.gfs.iyango.core.model.GrayTextMode
@@ -38,7 +46,9 @@ import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -64,6 +74,8 @@ class DefaultSettingsBackup @Inject constructor(
     private val creditProgressRepository: CreditProgressPort,
     private val schoolAuth: SchoolAuthPort,
     private val gradeMonitorCoordinator: GradeMonitorCoordinatorPort = NoopGradeMonitorCoordinator,
+    private val autoSilentCoordinator: AutoSilentCoordinatorPort = NoopAutoSilentCoordinator,
+    private val customFonts: CustomFontStore = NoopCustomFontStore,
 ) : SettingsBackupPort {
 
     /** token(sha256) → 已校验备份；容量很小，只服务“预览 → 确认”这一小段流程。 */
@@ -76,7 +88,7 @@ class DefaultSettingsBackup @Inject constructor(
         prettyPrint = true
     }
 
-    override suspend fun export(includeWallpaper: Boolean): SettingsBackupExport {
+    override suspend fun export(includeWallpaper: Boolean): SettingsBackupExport = withContext(Dispatchers.IO) {
         val prefs = appSettings.appPreferences.first().sanitized()
         val theme = themeSettings.settings.first()
         val display = appSettings.displaySettings.first()
@@ -86,19 +98,28 @@ class DefaultSettingsBackup @Inject constructor(
         val wallpaperMap = if (!includeWallpaper) {
             emptyMap()
         } else {
+            val slots = listOf(
+                WallpaperStore.SLOT_GLOBAL to prefs.wallpaperPath,
+                SLOT_GLOBAL_DARK to prefs.wallpaperPathDark,
+                WallpaperStore.SLOT_TIMETABLE to prefs.timetableWallpaperPath,
+                SLOT_TIMETABLE_DARK to prefs.timetableWallpaperPathDark,
+                WallpaperStore.SLOT_PERIOD_MORNING to prefs.periodMorningPath,
+                WallpaperStore.SLOT_PERIOD_AFTERNOON to prefs.periodAfternoonPath,
+                WallpaperStore.SLOT_PERIOD_EVENING to prefs.periodEveningPath,
+                WallpaperStore.SLOT_PERIOD_NIGHT to prefs.periodNightPath,
+            ) + prefs.carouselPaths.mapIndexed { index, path -> "$SLOT_CAROUSEL_BACKUP$index" to path }
+            var remainingEncodedBytes = MAX_SETTINGS_BACKUP_BYTES
             buildMap {
-                wallpapers.readBytes(prefs.wallpaperPath)
-                    ?.let { put(WallpaperStore.SLOT_GLOBAL, base64(it)) }
-                wallpapers.readBytes(prefs.wallpaperPathDark)
-                    ?.let { put(SLOT_GLOBAL_DARK, base64(it)) }
-                wallpapers.readBytes(prefs.timetableWallpaperPath)
-                    ?.let { put(WallpaperStore.SLOT_TIMETABLE, base64(it)) }
-                wallpapers.readBytes(prefs.timetableWallpaperPathDark)
-                    ?.let { put(SLOT_TIMETABLE_DARK, base64(it)) }
+                for ((slot, path) in slots) {
+                    val bytes = wallpapers.readBytes(path, remainingEncodedBytes / 4 * 3) ?: continue
+                    val encoded = base64(bytes)
+                    remainingEncodedBytes -= encoded.length
+                    put(slot, encoded)
+                }
             }
         }
 
-        val exportedCreditPlans = creditProgressRepository.exportAllPlans().map { it.toDto() }
+        val exportedCreditPlans = creditProgressRepository.exportAllPlans().map { it.toDto().withoutScores() }
         val document = SettingsBackupDocument(
             version = FORMAT_VERSION,
             exportedAt = nowMillis,
@@ -137,6 +158,18 @@ class DefaultSettingsBackup @Inject constructor(
                 pinnedClassroomBuildings = prefs.pinnedClassroomBuildings.map {
                     PinnedBuildingDto.fromModel(it)
                 },
+                partnerLabel = prefs.partnerLabel,
+                aiCampusProfile = AiCampusProfileDto.fromModel(prefs.aiCampusProfile),
+                aiCustomShortcuts = prefs.aiCustomShortcuts.map { AiCustomShortcutDto.fromModel(it) },
+                aiVoiceSpeechRate = prefs.aiVoiceSpeechRate,
+                aiVoiceAutoStopOnSilence = prefs.aiVoiceAutoStopOnSilence,
+                biometricLockGrades = prefs.biometricLockGrades,
+                biometricLockCredentials = prefs.biometricLockCredentials,
+                preventSensitiveScreenshots = prefs.preventSensitiveScreenshots,
+                allowAppFunctionsGrades = prefs.allowAppFunctionsGrades,
+                outdoorWeatherEnabled = prefs.outdoorWeatherEnabled,
+                outdoorWeatherNotifyEnabled = prefs.outdoorWeatherNotifyEnabled,
+                outdoorWeatherCityId = prefs.outdoorWeatherCityId,
             ),
             display = DisplayDto(
                 global = toDisplayJson(display.global),
@@ -169,21 +202,22 @@ class DefaultSettingsBackup @Inject constructor(
         val fileName = FILE_NAME_FORMATTER.format(
             Instant.ofEpochMilli(nowMillis).atZone(clock.zone),
         )
-        return SettingsBackupExport(
+        val encoded = json.encodeToString(SettingsBackupDocument.serializer(), document).encodeToByteArray()
+        require(encoded.size <= MAX_SETTINGS_BACKUP_BYTES) { "备份超过 24 MiB，请取消备份壁纸后重试" }
+        SettingsBackupExport(
             fileName = fileName,
-            bytes = json.encodeToString(SettingsBackupDocument.serializer(), document)
-                .toByteArray(Charsets.UTF_8),
+            bytes = encoded,
             includesWallpaper = wallpaperMap.isNotEmpty(),
         )
     }
 
     override suspend fun read(bytes: ByteArray): SettingsBackupReadResult {
         if (bytes.isEmpty()) return SettingsBackupReadResult.Failed("备份文件为空")
-        if (bytes.size > MAX_BACKUP_BYTES) {
+        if (bytes.size > MAX_SETTINGS_BACKUP_BYTES) {
             return SettingsBackupReadResult.Failed("备份文件过大，无法预览")
         }
 
-        val document = runCatching {
+        val document = runSuspendCatching {
             json.decodeFromString(
                 SettingsBackupDocument.serializer(),
                 bytes.toString(Charsets.UTF_8),
@@ -201,7 +235,7 @@ class DefaultSettingsBackup @Inject constructor(
         }
 
         val issues = mutableListOf<String>()
-        val existingIds = runCatching {
+        val existingIds = runSuspendCatching {
             timetableRepository.observeAll().first().map { it.id }.toSet()
         }.getOrDefault(emptySet())
 
@@ -212,13 +246,24 @@ class DefaultSettingsBackup @Inject constructor(
             issues += "部分按课表显示覆盖因课表不存在已跳过"
         }
 
+        val allowedWallpaperSlots = setOf(
+            WallpaperStore.SLOT_GLOBAL,
+            SLOT_GLOBAL_DARK,
+            WallpaperStore.SLOT_TIMETABLE,
+            SLOT_TIMETABLE_DARK,
+            WallpaperStore.SLOT_PERIOD_MORNING,
+            WallpaperStore.SLOT_PERIOD_AFTERNOON,
+            WallpaperStore.SLOT_PERIOD_EVENING,
+            WallpaperStore.SLOT_PERIOD_NIGHT,
+        )
         val wallpaperBytes = document.wallpapers.mapNotNull { (slot, text) ->
-            if (slot != WallpaperStore.SLOT_GLOBAL && slot != WallpaperStore.SLOT_TIMETABLE &&
-                slot != SLOT_GLOBAL_DARK && slot != SLOT_TIMETABLE_DARK
-            ) {
+            val carouselIndex = slot.takeIf { it.startsWith(SLOT_CAROUSEL_BACKUP) }
+                ?.removePrefix(SLOT_CAROUSEL_BACKUP)?.toIntOrNull()
+            val validCarouselSlot = carouselIndex != null && carouselIndex in 0..49
+            if (slot !in allowedWallpaperSlots && !validCarouselSlot) {
                 return@mapNotNull null
             }
-            val decoded = runCatching { Base64.getDecoder().decode(text) }.getOrNull()
+            val decoded = runSuspendCatching { Base64.getDecoder().decode(text) }.getOrNull()
             if (decoded == null || decoded.isEmpty()) {
                 issues += "备份中的壁纸图片已损坏，恢复时将保留本机壁纸"
                 return@mapNotNull null
@@ -275,10 +320,19 @@ class DefaultSettingsBackup @Inject constructor(
         token: String,
         includeWallpaper: Boolean,
         overwriteCreditPlans: Boolean,
+    ): Result<Unit> = applyRestore(token, includeWallpaper, overwriteCreditPlans).onSuccess { refreshAfterRestore() }
+
+    override suspend fun restoreForCloud(token: String): Result<Unit> =
+        applyRestore(token, includeWallpaper = false, overwriteCreditPlans = false)
+
+    private suspend fun applyRestore(
+        token: String,
+        includeWallpaper: Boolean,
+        overwriteCreditPlans: Boolean,
     ): Result<Unit> {
         val parsed = sessions[token]
             ?: return Result.failure(IllegalStateException("备份预览已失效，请重新选择文件"))
-        return runCatching {
+        return runSuspendCatching {
             val document = parsed.document
             themeSettings.update(document.theme.toModel())
             appSettings.updateDisplaySettings(
@@ -291,6 +345,12 @@ class DefaultSettingsBackup @Inject constructor(
 
             val current = appSettings.appPreferences.first().sanitized()
             val applyWallpaper = includeWallpaper && parsed.wallpaperBytes.isNotEmpty()
+            // 老备份不含分时段与轮播槽位，缺失必须理解为「没备份过」而不是「用户清空了」。
+            val carriesPeriodWallpapers = parsed.wallpaperBytes.keys.any { slot ->
+                slot == WallpaperStore.SLOT_PERIOD_MORNING || slot == WallpaperStore.SLOT_PERIOD_AFTERNOON ||
+                    slot == WallpaperStore.SLOT_PERIOD_EVENING || slot == WallpaperStore.SLOT_PERIOD_NIGHT
+            }
+            val carriesCarousel = parsed.wallpaperBytes.keys.any { it.startsWith(SLOT_CAROUSEL_BACKUP) }
             val globalPath = if (applyWallpaper) {
                 commitWallpaper(WallpaperStore.SLOT_GLOBAL, parsed.wallpaperBytes, current.wallpaperPath)
             } else {
@@ -319,6 +379,47 @@ class DefaultSettingsBackup @Inject constructor(
             } else {
                 current.timetableWallpaperPathDark
             }
+            val periodMorningPath = if (applyWallpaper) {
+                commitWallpaper(
+                    WallpaperStore.SLOT_PERIOD_MORNING,
+                    parsed.wallpaperBytes,
+                    current.periodMorningPath,
+                    clearWhenMissing = carriesPeriodWallpapers,
+                )
+            } else current.periodMorningPath
+            val periodAfternoonPath = if (applyWallpaper) {
+                commitWallpaper(
+                    WallpaperStore.SLOT_PERIOD_AFTERNOON,
+                    parsed.wallpaperBytes,
+                    current.periodAfternoonPath,
+                    clearWhenMissing = carriesPeriodWallpapers,
+                )
+            } else current.periodAfternoonPath
+            val periodEveningPath = if (applyWallpaper) {
+                commitWallpaper(
+                    WallpaperStore.SLOT_PERIOD_EVENING,
+                    parsed.wallpaperBytes,
+                    current.periodEveningPath,
+                    clearWhenMissing = carriesPeriodWallpapers,
+                )
+            } else current.periodEveningPath
+            val periodNightPath = if (applyWallpaper) {
+                commitWallpaper(
+                    WallpaperStore.SLOT_PERIOD_NIGHT,
+                    parsed.wallpaperBytes,
+                    current.periodNightPath,
+                    clearWhenMissing = carriesPeriodWallpapers,
+                )
+            } else current.periodNightPath
+            val restoredCarouselPaths = if (applyWallpaper && carriesCarousel) {
+                parsed.wallpaperBytes.entries
+                    .filter { it.key.startsWith(SLOT_CAROUSEL_BACKUP) }
+                    .sortedBy { it.key.removePrefix(SLOT_CAROUSEL_BACKUP).toIntOrNull() ?: Int.MAX_VALUE }
+                    .map { entry -> commitWallpaper(entry.key, parsed.wallpaperBytes, "") }
+                    .filter { it.isNotBlank() }
+            } else {
+                current.carouselPaths
+            }
 
             appSettings.transformAppPreferences { latest ->
                 document.preferences.applyTo(latest).copy(
@@ -326,7 +427,18 @@ class DefaultSettingsBackup @Inject constructor(
                     wallpaperPathDark = if (applyWallpaper) globalPathDark else latest.wallpaperPathDark,
                     timetableWallpaperPath = if (applyWallpaper) timetablePath else latest.timetableWallpaperPath,
                     timetableWallpaperPathDark = if (applyWallpaper) timetablePathDark else latest.timetableWallpaperPathDark,
+                    periodMorningPath = if (applyWallpaper) periodMorningPath else latest.periodMorningPath,
+                    periodAfternoonPath = if (applyWallpaper) periodAfternoonPath else latest.periodAfternoonPath,
+                    periodEveningPath = if (applyWallpaper) periodEveningPath else latest.periodEveningPath,
+                    periodNightPath = if (applyWallpaper) periodNightPath else latest.periodNightPath,
+                    carouselPaths = if (applyWallpaper) restoredCarouselPaths else latest.carouselPaths,
                 ).sanitized()
+            }
+
+            if (applyWallpaper && carriesCarousel) {
+                current.carouselPaths.filter { it !in restoredCarouselPaths }.forEach { path ->
+                    runSuspendCatching { wallpapers.delete(path) }
+                }
             }
 
             val creditBackups = document.creditPlans.map { it.toModel() }
@@ -338,13 +450,19 @@ class DefaultSettingsBackup @Inject constructor(
                 )
             }
 
-            runCatching { reminderCoordinator.refresh() }
             sessions.remove(token)
         }
     }
 
+    override suspend fun refreshAfterRestore() {
+        runSuspendCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { autoSilentCoordinator.refresh() }
+        runSuspendCatching { calendarCoordinator.refresh() }
+        runSuspendCatching { gradeMonitorCoordinator.syncSchedule() }
+    }
+
     private suspend fun buildKnownAccountKeysByFingerprint(): Map<String, String> {
-        val connections = runCatching { schoolAuth.observeConnections().first() }.getOrDefault(emptyList())
+        val connections = runSuspendCatching { schoolAuth.observeConnections().first() }.getOrDefault(emptyList())
         val map = LinkedHashMap<String, String>()
         for (conn in connections) {
             val schoolId = conn.schoolId.ifBlank { RoomCreditProgressRepository.DEFAULT_SCHOOL_ID }
@@ -362,30 +480,47 @@ class DefaultSettingsBackup @Inject constructor(
         return map
     }
 
-    override suspend fun resetSettings(): Result<Unit> = runCatching {
+    override suspend fun resetSettings(): Result<Unit> = runSuspendCatching {
         val current = appSettings.appPreferences.first().sanitized()
         // 先关闭提醒/日历：此时 ownerId 仍在，才能清理本应用写入的系统记录。
-        runCatching { reminderCoordinator.setEnabled(false) }
-        runCatching { calendarCoordinator.setEnabled(false) }
-        runCatching { gradeMonitorCoordinator.setEnabled(false) }
+        runSuspendCatching { reminderCoordinator.setEnabled(false) }
+        runSuspendCatching { calendarCoordinator.setEnabled(false) }
+        runSuspendCatching { gradeMonitorCoordinator.setEnabled(false) }
+        runSuspendCatching { autoSilentCoordinator.setMode(AutoSilentMode.OFF) }
 
         appSettings.reset()
         themeSettings.update(ThemeSettings())
+        AppAppearanceSnapshot.reset()
 
         wallpapers.delete(current.wallpaperPath)
         wallpapers.delete(current.wallpaperPathDark)
         wallpapers.delete(current.timetableWallpaperPath)
         wallpapers.delete(current.timetableWallpaperPathDark)
+        listOf(
+            current.periodMorningPath,
+            current.periodAfternoonPath,
+            current.periodEveningPath,
+            current.periodNightPath,
+        ).forEach { wallpapers.delete(it) }
+        current.carouselPaths.forEach { wallpapers.delete(it) }
+        if (current.customFontPath.isNotBlank()) customFonts.delete(current.customFontPath)
     }
 
-    /** 恢复单个壁纸槽位；成功返回新相对路径，失败保留旧路径。 */
+    /**
+     * 恢复单个壁纸槽位；成功返回新相对路径，失败保留旧路径。
+     *
+     * [clearWhenMissing] 为 false 时，备份里没有该槽位就保留本地壁纸：老版本备份
+     * 根本不携带分时段/轮播槽位，按「缺失即删除」处理会误清用户的本地壁纸。
+     */
     private suspend fun commitWallpaper(
         slot: String,
         images: Map<String, ByteArray>,
         oldPath: String,
+        clearWhenMissing: Boolean = true,
     ): String {
         val bytes = images[slot]
         if (bytes == null) {
+            if (!clearWhenMissing) return oldPath
             wallpapers.delete(oldPath)
             return ""
         }
@@ -427,8 +562,8 @@ class DefaultSettingsBackup @Inject constructor(
         const val SLOT_GLOBAL_DARK = WallpaperStore.SLOT_GLOBAL + "_dark"
         const val SLOT_TIMETABLE_DARK = WallpaperStore.SLOT_TIMETABLE + "_dark"
 
-        /** 备份文件上限：四张 JPEG 壁纸 + 配置远小于此值。 */
-        const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
+        /** 轮播图片在备份中的槽位前缀（后接序号）。 */
+        const val SLOT_CAROUSEL_BACKUP = "carousel_"
 
         val FILE_NAME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("'iyango-settings-'yyyyMMdd-HHmm'.json'")
@@ -645,7 +780,7 @@ internal data class ThemeDto(
         accentHex = accentHex?.takeIf { HEX_COLOR.matches(it) },
         tintBackground = tintBackground,
         dynamicColor = dynamicColor,
-        themeMode = runCatching { ThemeMode.valueOf(themeMode) }.getOrDefault(ThemeMode.SYSTEM),
+        themeMode = runSuspendCatching { ThemeMode.valueOf(themeMode) }.getOrDefault(ThemeMode.SYSTEM),
         dockSurfaceAlphaLight = dockSurfaceAlphaLight.coerceIn(0f, 0.8f),
         dockSurfaceAlphaDark = dockSurfaceAlphaDark.coerceIn(0f, 0.8f),
         dockGlass = dockGlass.toModel(),
@@ -683,6 +818,54 @@ internal data class PinnedBuildingDto(
 }
 
 @Serializable
+internal data class AiCampusProfileDto(
+    val campus: String = "",
+    val major: String = "",
+    val targetGpa: String = "",
+    val preferredBuildings: String = "",
+    val note: String = "",
+) {
+    fun toModel() = com.gfs.iyango.core.model.AiCampusProfile(
+        campus = campus,
+        major = major,
+        targetGpa = targetGpa,
+        preferredBuildings = preferredBuildings,
+        note = note,
+    ).sanitized()
+
+    companion object {
+        fun fromModel(model: com.gfs.iyango.core.model.AiCampusProfile) = AiCampusProfileDto(
+            campus = model.campus,
+            major = model.major,
+            targetGpa = model.targetGpa,
+            preferredBuildings = model.preferredBuildings,
+            note = model.note,
+        )
+    }
+}
+
+@Serializable
+internal data class AiCustomShortcutDto(
+    val id: String = "",
+    val label: String = "",
+    val prompt: String = "",
+) {
+    fun toModel() = com.gfs.iyango.core.model.AiCustomShortcut(
+        id = id,
+        label = label,
+        prompt = prompt,
+    ).sanitized()
+
+    companion object {
+        fun fromModel(model: com.gfs.iyango.core.model.AiCustomShortcut) = AiCustomShortcutDto(
+            id = model.id,
+            label = model.label,
+            prompt = model.prompt,
+        )
+    }
+}
+
+@Serializable
 internal data class PreferencesDto(
     val defaultStartTab: Int = 0,
     val navigationLayout: String = "AUTO",
@@ -708,6 +891,18 @@ internal data class PreferencesDto(
     val bingAutoUpdateTarget: String = BingWallpaperTarget.GLOBAL_LIGHT.name,
     /** null 表示旧备份缺省此字段，恢复时保留本机已有常用置顶楼栋。 */
     val pinnedClassroomBuildings: List<PinnedBuildingDto>? = null,
+    val partnerLabel: String? = null,
+    val aiCampusProfile: AiCampusProfileDto? = null,
+    val aiCustomShortcuts: List<AiCustomShortcutDto>? = null,
+    val aiVoiceSpeechRate: Float? = null,
+    val aiVoiceAutoStopOnSilence: Boolean? = null,
+    val biometricLockGrades: Boolean? = null,
+    val biometricLockCredentials: Boolean? = null,
+    val preventSensitiveScreenshots: Boolean? = null,
+    val allowAppFunctionsGrades: Boolean? = null,
+    val outdoorWeatherEnabled: Boolean? = null,
+    val outdoorWeatherNotifyEnabled: Boolean? = null,
+    val outdoorWeatherCityId: String? = null,
 ) {
     fun applyTo(current: AppPreferences): AppPreferences = current.copy(
         defaultStartTab = defaultStartTab,
@@ -718,10 +913,10 @@ internal data class PreferencesDto(
         wallpaperBlur = wallpaperBlur,
         home = home?.toModel() ?: current.home,
         fontScaleFactor = fontScaleFactor,
-        grayTextMode = runCatching { GrayTextMode.valueOf(grayTextMode) }.getOrDefault(GrayTextMode.DEFAULT),
+        grayTextMode = runSuspendCatching { GrayTextMode.valueOf(grayTextMode) }.getOrDefault(GrayTextMode.DEFAULT),
         grayTextCustomHex = grayTextCustomHex,
         savedAccentPresets = savedAccentPresets,
-        wallpaperSwitchMode = runCatching { WallpaperSwitchMode.valueOf(wallpaperSwitchMode) }
+        wallpaperSwitchMode = runSuspendCatching { WallpaperSwitchMode.valueOf(wallpaperSwitchMode) }
             .getOrDefault(WallpaperSwitchMode.FOLLOW_THEME),
         sunriseCityId = sunriseCityId,
         sunriseCustomMinutes = sunriseCustomMinutes,
@@ -730,14 +925,26 @@ internal data class PreferencesDto(
         wallpaperDynamicColor = wallpaperDynamicColor,
         bingAutoUpdateEnabled = bingAutoUpdateEnabled,
         bingAutoUpdateWifiOnly = bingAutoUpdateWifiOnly,
-        bingAutoUpdateTarget = runCatching { BingWallpaperTarget.valueOf(bingAutoUpdateTarget) }
+        bingAutoUpdateTarget = runSuspendCatching { BingWallpaperTarget.valueOf(bingAutoUpdateTarget) }
             .getOrDefault(BingWallpaperTarget.GLOBAL_LIGHT),
         pinnedClassroomBuildings = pinnedClassroomBuildings?.map { it.toModel() }
             ?: current.pinnedClassroomBuildings,
+        partnerLabel = partnerLabel ?: current.partnerLabel,
+        aiCampusProfile = aiCampusProfile?.toModel() ?: current.aiCampusProfile,
+        aiCustomShortcuts = aiCustomShortcuts?.map { it.toModel() } ?: current.aiCustomShortcuts,
+        aiVoiceSpeechRate = aiVoiceSpeechRate ?: current.aiVoiceSpeechRate,
+        aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence ?: current.aiVoiceAutoStopOnSilence,
+        biometricLockGrades = biometricLockGrades ?: current.biometricLockGrades,
+        biometricLockCredentials = biometricLockCredentials ?: current.biometricLockCredentials,
+        preventSensitiveScreenshots = preventSensitiveScreenshots ?: current.preventSensitiveScreenshots,
+        allowAppFunctionsGrades = allowAppFunctionsGrades ?: current.allowAppFunctionsGrades,
+        outdoorWeatherEnabled = outdoorWeatherEnabled ?: current.outdoorWeatherEnabled,
+        outdoorWeatherNotifyEnabled = outdoorWeatherNotifyEnabled ?: current.outdoorWeatherNotifyEnabled,
+        outdoorWeatherCityId = outdoorWeatherCityId ?: current.outdoorWeatherCityId,
     ).sanitized()
     fun toModel(): AppPreferences = AppPreferences(
         defaultStartTab = defaultStartTab.coerceIn(0, 3),
-        navigationLayout = runCatching { NavigationLayout.valueOf(navigationLayout) }
+        navigationLayout = runSuspendCatching { NavigationLayout.valueOf(navigationLayout) }
             .getOrDefault(NavigationLayout.AUTO),
         animationsEnabled = animationsEnabled,
         predictiveBackEnabled = predictiveBackEnabled,
@@ -745,10 +952,10 @@ internal data class PreferencesDto(
         wallpaperBlur = wallpaperBlur.coerceIn(0f, 1f),
         home = home?.toModel() ?: com.gfs.iyango.core.model.HomePreferences(),
         fontScaleFactor = fontScaleFactor,
-        grayTextMode = runCatching { GrayTextMode.valueOf(grayTextMode) }.getOrDefault(GrayTextMode.DEFAULT),
+        grayTextMode = runSuspendCatching { GrayTextMode.valueOf(grayTextMode) }.getOrDefault(GrayTextMode.DEFAULT),
         grayTextCustomHex = grayTextCustomHex,
         savedAccentPresets = savedAccentPresets,
-        wallpaperSwitchMode = runCatching { WallpaperSwitchMode.valueOf(wallpaperSwitchMode) }
+        wallpaperSwitchMode = runSuspendCatching { WallpaperSwitchMode.valueOf(wallpaperSwitchMode) }
             .getOrDefault(WallpaperSwitchMode.FOLLOW_THEME),
         sunriseCityId = sunriseCityId,
         sunriseCustomMinutes = sunriseCustomMinutes,
@@ -757,9 +964,21 @@ internal data class PreferencesDto(
         wallpaperDynamicColor = wallpaperDynamicColor,
         bingAutoUpdateEnabled = bingAutoUpdateEnabled,
         bingAutoUpdateWifiOnly = bingAutoUpdateWifiOnly,
-        bingAutoUpdateTarget = runCatching { BingWallpaperTarget.valueOf(bingAutoUpdateTarget) }
+        bingAutoUpdateTarget = runSuspendCatching { BingWallpaperTarget.valueOf(bingAutoUpdateTarget) }
             .getOrDefault(BingWallpaperTarget.GLOBAL_LIGHT),
         pinnedClassroomBuildings = pinnedClassroomBuildings?.map { it.toModel() }.orEmpty(),
+        partnerLabel = partnerLabel ?: "TA",
+        aiCampusProfile = aiCampusProfile?.toModel() ?: com.gfs.iyango.core.model.AiCampusProfile(),
+        aiCustomShortcuts = aiCustomShortcuts?.map { it.toModel() }.orEmpty(),
+        aiVoiceSpeechRate = aiVoiceSpeechRate ?: 1f,
+        aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence ?: true,
+        biometricLockGrades = biometricLockGrades ?: false,
+        biometricLockCredentials = biometricLockCredentials ?: false,
+        preventSensitiveScreenshots = preventSensitiveScreenshots ?: false,
+        allowAppFunctionsGrades = allowAppFunctionsGrades ?: false,
+        outdoorWeatherEnabled = outdoorWeatherEnabled ?: true,
+        outdoorWeatherNotifyEnabled = outdoorWeatherNotifyEnabled ?: true,
+        outdoorWeatherCityId = outdoorWeatherCityId ?: "fuzhou",
     ).sanitized()
 }
 
@@ -802,7 +1021,7 @@ internal data class ReminderDto(
         gradeSprintDurationDays = gradeSprintDurationDays,
         gradeContextTriggerEnabled = gradeContextTriggerEnabled,
         skipRemindersOnHolidays = skipRemindersOnHolidays,
-        autoSilentMode = runCatching {
+        autoSilentMode = runSuspendCatching {
             com.gfs.iyango.core.model.AutoSilentMode.valueOf(autoSilentMode)
         }.getOrDefault(com.gfs.iyango.core.model.AutoSilentMode.OFF),
         autoSilentExemptCourseKeys = autoSilentExemptCourseKeys.filter { it.isNotBlank() }.toSet(),

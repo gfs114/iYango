@@ -1,7 +1,10 @@
 package com.gfs.iyango.data.repository
 
+import androidx.room.withTransaction
 import com.gfs.iyango.core.domain.CreditProgressPort
 import com.gfs.iyango.core.domain.GradeChangeDetector
+import com.gfs.iyango.core.domain.GradeChangeNotificationPayload
+import com.gfs.iyango.core.model.GradeRecord
 import com.gfs.iyango.core.domain.GradeQueryPort
 import com.gfs.iyango.core.domain.GradeQueryResult
 import com.gfs.iyango.core.domain.GradeRepositoryPort
@@ -30,7 +33,7 @@ class GradeRefreshHandler @Inject constructor(
     private val query: GradeQueryPort,
     private val repository: GradeRepositoryPort,
     private val creditProgressRepository: CreditProgressPort = NoopCreditProgressPort,
-    private val notificationBridge: GradeRefreshNotificationBridge = GradeRefreshNotificationBridge(),
+    private val notificationBridge: GradeRefreshNotificationBridge,
 ) : RefreshHandler {
 
     override val resource: RefreshResource = RefreshResource.GRADES
@@ -63,42 +66,22 @@ class GradeRefreshHandler @Inject constructor(
         when (result) {
             is GradeQueryResult.Success -> {
                 check(result.complete) { "成绩未完整读取，本机缓存已保留" }
-                val termSnapshotExists = db.gradeSnapshotDao().get(accountKey, partition) != null
-                val fallbackAllBaseline = !termSnapshotExists &&
-                    partition != GradeRepositoryPort.ALL_SEMESTERS &&
-                    db.gradeSnapshotDao().get(accountKey, GradeRepositoryPort.ALL_SEMESTERS) != null
-                val hadBaseline = termSnapshotExists || fallbackAllBaseline
-                val sourcePartition = if (fallbackAllBaseline) GradeRepositoryPort.ALL_SEMESTERS else partition
-                val previousRecords = if (hadBaseline) {
-                    db.gradeRecordDao().getAll(accountKey, sourcePartition).map { entity ->
-                        val model = entity.toModel()
-                        val realSemester = GradeChangeDetector.resolveRealSemester(model)
-                        if (realSemester == model.semester) model else model.copy(semester = realSemester)
-                    }.let { list ->
-                        if (fallbackAllBaseline) list.filter { it.semester == partition } else list
+                db.withTransaction {
+                    val notice = if (notificationBridge.isChecking(accountKey, partition)) {
+                        detectNotification(accountKey, partition, result.records)
+                    } else {
+                        null
                     }
-                } else {
-                    emptyList()
+                    repository.saveCompleteResultWithCoverage(
+                        accountKey = accountKey,
+                        semester = partition,
+                        records = result.records,
+                        queryFingerprint = semester,
+                        parserVersion = PARSER_VERSION,
+                        coverageMetadata = result.coverageMetadata,
+                    )
+                    if (notice != null) notificationBridge.enqueue(notice)
                 }
-                repository.saveCompleteResultWithCoverage(
-                    accountKey = accountKey,
-                    semester = partition,
-                    records = result.records,
-                    queryFingerprint = semester,
-                    parserVersion = PARSER_VERSION,
-                    coverageMetadata = result.coverageMetadata,
-                )
-                val normalizedNew = result.records.map { record ->
-                    val realSemester = GradeChangeDetector.resolveRealSemester(record)
-                    if (realSemester == record.semester) record else record.copy(semester = realSemester)
-                }
-                notificationBridge.recordCompletedSync(
-                    accountKey = accountKey,
-                    partition = partition,
-                    hadBaseline = hadBaseline,
-                    previousRecords = previousRecords,
-                    newRecords = normalizedNew,
-                )
                 if (partition == GradeRepositoryPort.ALL_SEMESTERS) {
                     creditProgressRepository.verifyRestoredRulesAgainstGrades(
                         accountKey = accountKey,
@@ -120,6 +103,25 @@ class GradeRefreshHandler @Inject constructor(
             is GradeQueryResult.SessionExpired -> throw SessionExpiredException(result.message)
             is GradeQueryResult.Failed -> throw IllegalStateException(result.message)
         }
+    }
+
+    private suspend fun detectNotification(
+        accountKey: String,
+        partition: String,
+        records: List<GradeRecord>,
+    ): GradeChangeNotificationPayload? {
+        val snapshots = db.gradeSnapshotDao()
+        val sourcePartition = when {
+            snapshots.get(accountKey, partition) != null -> partition
+            partition != GradeRepositoryPort.ALL_SEMESTERS &&
+                snapshots.get(accountKey, GradeRepositoryPort.ALL_SEMESTERS) != null -> GradeRepositoryPort.ALL_SEMESTERS
+            else -> return null
+        }
+        val previous = db.gradeRecordDao().getAll(accountKey, sourcePartition).map { it.toModel() }
+        val comparable = if (sourcePartition == partition) previous else {
+            previous.filter { GradeChangeDetector.resolveRealSemester(it) == partition }
+        }
+        return GradeChangeDetector.detect(accountKey, partition, true, comparable, records, emptySet())
     }
 
     private companion object {

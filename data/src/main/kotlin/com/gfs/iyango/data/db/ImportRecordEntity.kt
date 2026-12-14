@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["timetableId"])],
+    indices = [Index(value = ["timetableId"]), Index(value = ["source"])],
 )
 data class ImportRecordEntity(
     /** 自增主键；0 表示待生成。 */

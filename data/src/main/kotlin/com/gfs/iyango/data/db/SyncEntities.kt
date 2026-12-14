@@ -13,6 +13,9 @@ import com.gfs.iyango.core.model.SyncChangeType
     indices = [
         Index(value = ["connectionId", "timetableId"]),
         Index(value = ["semester"]),
+        Index(value = ["read"]),
+        Index(value = ["finishedAt"]),
+        Index(value = ["connectionId", "timetableId", "semester"]),
     ],
 )
 data class SyncBatchEntity(

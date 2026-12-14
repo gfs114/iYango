@@ -316,7 +316,7 @@ private fun HeroHeaderCard(
                 }
             }
             Text(
-                text = "共 ${report.totalWeeks} 个教学周 · 在修 ${report.distinctCourseCount} 门课程",
+                text = "共 ${report.totalWeeks} 个教学周，在修 ${report.distinctCourseCount} 门课程",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -625,7 +625,7 @@ private fun TopCoursesCard(report: SemesterSummaryReport) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${stat.sections} 节 · ${stat.sessions} 次",
+                            text = "${stat.sections} 节，${stat.sessions} 次",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

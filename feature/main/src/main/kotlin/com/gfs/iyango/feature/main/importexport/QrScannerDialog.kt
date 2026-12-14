@@ -112,8 +112,6 @@ internal fun QrScannerDialog(
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                     }
                 }
-                val executor = remember { Executors.newSingleThreadExecutor() }
-                val handled = remember { AtomicBoolean(false) }
                 val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
 
                 AndroidView(
@@ -122,10 +120,18 @@ internal fun QrScannerDialog(
                 )
 
                 DisposableEffect(lifecycleOwner, previewView) {
+                    val executor = Executors.newSingleThreadExecutor()
+                    val handled = AtomicBoolean(false)
                     val providerFuture = ProcessCameraProvider.getInstance(context)
+                    // 弹窗已关闭后，迟到的异步回调不得再绑定相机或提交到已关闭线程池。
+                    var disposed = false
                     var cameraProvider: ProcessCameraProvider? = null
+                    // 每帧复用同一块缓冲，避免 1080p 下每帧新建数百 KB ByteArray。
+                    var frameBytes = ByteArray(0)
                     val listener = Runnable {
+                        if (disposed) return@Runnable
                         val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@Runnable
+                        if (disposed) return@Runnable
                         cameraProvider = provider
                         val preview = Preview.Builder().build().apply {
                             surfaceProvider = previewView.surfaceProvider
@@ -135,25 +141,26 @@ internal fun QrScannerDialog(
                             .build()
                         analysis.setAnalyzer(executor) { imageProxy ->
                             try {
-                                if (handled.get()) return@setAnalyzer
+                                if (disposed || handled.get()) return@setAnalyzer
                                 val plane = imageProxy.planes.firstOrNull() ?: return@setAnalyzer
                                 val buffer = plane.buffer
-                                val bytes = ByteArray(buffer.remaining())
-                                buffer.get(bytes)
+                                if (frameBytes.size < buffer.remaining()) frameBytes = ByteArray(buffer.remaining())
+                                buffer.get(frameBytes, 0, buffer.remaining())
                                 val decoded = decodeQrFromYuvPlane(
-                                    yBytes = bytes,
+                                    yBytes = frameBytes,
                                     width = imageProxy.width,
                                     height = imageProxy.height,
                                     rowStride = plane.rowStride,
                                 )
                                 if (!decoded.isNullOrBlank() && handled.compareAndSet(false, true)) {
-                                    mainExecutor.execute { onScanned(decoded) }
+                                    mainExecutor.execute { if (!disposed) onScanned(decoded) }
                                 }
                             } finally {
                                 imageProxy.close()
                             }
                         }
                         runCatching {
+                            if (disposed) return@runCatching
                             provider.unbindAll()
                             activeCamera = provider.bindToLifecycle(
                                 lifecycleOwner,
@@ -165,9 +172,10 @@ internal fun QrScannerDialog(
                     }
                     providerFuture.addListener(listener, mainExecutor)
                     onDispose {
+                        disposed = true
                         runCatching { cameraProvider?.unbindAll() }
                         activeCamera = null
-                        executor.shutdown()
+                        runCatching { executor.shutdownNow() }
                     }
                 }
 

@@ -15,7 +15,11 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "timetable",
-    indices = [Index(value = ["isCurrent"])],
+    indices = [
+        Index(value = ["isCurrent"]),
+        Index(value = ["source", "connectionId", "schoolTerm"]),
+        Index(value = ["source", "schoolTerm"]),
+    ],
 )
 data class TimetableEntity(
     /** 自增主键；0 表示待生成。 */

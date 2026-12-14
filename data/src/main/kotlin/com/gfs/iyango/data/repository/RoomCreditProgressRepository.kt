@@ -637,14 +637,14 @@ class RoomCreditProgressRepository private constructor(
 
     private fun summarizeLocalPlan(plan: CreditAccountPlan): String {
         val targetText = plan.totalTargetCredits?.let(::formatCreditBigDecimal) ?: "未设置"
-        return "总目标 $targetText 学分 · ${plan.categories.size} 个分类 · ${plan.rules.size} 条确认规则"
+        return "总目标 $targetText 学分，${plan.categories.size} 个分类，${plan.rules.size} 条确认规则"
     }
 
     private fun summarizeBackupPlan(backup: CreditAccountPlanBackup): String {
         val parsed = backup.totalTargetCreditsText?.let(::parseCreditBigDecimal)
         val targetText = parsed?.let(::formatCreditBigDecimal) ?: "未设置"
         val categoryCount = if (backup.categories.isEmpty()) defaultCreditCategories().size else backup.categories.size
-        return "总目标 $targetText 学分 · $categoryCount 个分类 · ${backup.rules.size} 条确认规则"
+        return "总目标 $targetText 学分，$categoryCount 个分类，${backup.rules.size} 条确认规则"
     }
 
     companion object {

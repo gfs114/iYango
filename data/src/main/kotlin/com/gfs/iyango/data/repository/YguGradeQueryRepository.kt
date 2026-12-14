@@ -278,7 +278,7 @@ class YguGradeQueryRepository @Inject constructor(
             !isPublicElective -> attr.ifEmpty { type }
             GradeStatisticsCalculator.isPublicElectiveAttribute(attr) -> attr
             GradeStatisticsCalculator.isPublicElectiveAttribute(type) -> type
-            attr.isNotEmpty() -> "$attr·公选"
+            attr.isNotEmpty() -> "$attr 公选"
             elective.isNotEmpty() -> "公选（$elective）"
             else -> "公选"
         }

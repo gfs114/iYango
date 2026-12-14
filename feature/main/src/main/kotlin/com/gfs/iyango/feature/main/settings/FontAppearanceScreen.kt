@@ -305,17 +305,17 @@ private fun FontAndGrayPreviewCard(prefs: AppPreferences) {
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = "高等数学 · Linear Algebra · 08:00–09:40",
+                text = "高等数学，Linear Algebra，08:00–09:40",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "二级说明文字：@明理楼 A101 · 陈老师 · 第 1–16 周",
+                text = "二级说明文字：@明理楼 A101，陈老师，第 1–16 周",
                 style = MaterialTheme.typography.bodyMedium,
                 color = secondaryColor,
             )
             Text(
-                text = "三级辅助文字：字号倍率 ${(prefs.fontScaleFactor * 100f).roundToInt()}% · 可在壁纸上增强对比",
+                text = "三级辅助文字：字号倍率 ${(prefs.fontScaleFactor * 100f).roundToInt()}%，可在壁纸上增强对比",
                 style = MaterialTheme.typography.bodySmall,
                 color = tertiaryColor,
             )

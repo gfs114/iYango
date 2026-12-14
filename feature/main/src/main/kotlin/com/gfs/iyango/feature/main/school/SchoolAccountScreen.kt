@@ -190,7 +190,7 @@ internal fun SchoolAccountContent(
         previousActiveId = state.active?.id
         previousEntry = state.loginEntry
     }
-    fun openWebsite() { uriHandler.openUri("http://jwgl.ygu.edu.cn") }
+    fun openWebsite() { uriHandler.openUri("https://jwgl.ygu.edu.cn") }
     val previewingPrevious = backPreview.isPreviewing && pages.size > 1
     val previousPage = if (previewingPrevious) AccountPage.valueOf(pages[pages.size - 2]) else null
     Box(Modifier.fillMaxSize()) {

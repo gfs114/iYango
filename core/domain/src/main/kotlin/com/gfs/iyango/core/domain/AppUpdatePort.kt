@@ -16,6 +16,7 @@ data class AppUpdateRelease(
     val forceUpdate: Boolean = false,
     val apkSizeBytes: Long = 0,
     val apkFileName: String = "",
+    val apkSha256: String = "",
 ) {
     val actionUrl: String get() = downloadUrl.ifBlank { pageUrl }
 

@@ -174,8 +174,8 @@ class RoomAiChatHistoryRepository @Inject constructor(
             val idx = ordered.indexOfFirst { it.id == fromMessageId }
             if (idx < 0) return@withTransaction
             val idsToDelete = ordered.drop(idx).map { it.id }
-            if (idsToDelete.isNotEmpty()) {
-                dao.deleteMessagesByIds(sessionId, idsToDelete)
+            idsToDelete.chunked(500).forEach { chunk ->
+                dao.deleteMessagesByIds(sessionId, chunk)
             }
         }
     }

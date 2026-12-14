@@ -1,7 +1,10 @@
 package com.gfs.iyango.feature.main.about
 
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gfs.iyango.core.domain.ApkInstallPort
+import com.gfs.iyango.core.domain.ApkInstallState
 import com.gfs.iyango.core.domain.AppUpdateCheckState
 import com.gfs.iyango.core.domain.AppUpdateDownloadState
 import com.gfs.iyango.core.domain.AppUpdatePort
@@ -20,11 +23,16 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AppUpdateViewModel @Inject constructor(
     private val appUpdate: AppUpdatePort,
+    private val apkInstaller: ApkInstallPort,
 ) : ViewModel() {
+
+    @VisibleForTesting
+    constructor(appUpdate: AppUpdatePort) : this(appUpdate, NoOpApkInstallPort)
 
     val promptRelease: StateFlow<AppUpdateRelease?> = appUpdate.promptRelease
     val checkState: StateFlow<AppUpdateCheckState> = appUpdate.state
     val downloadState: StateFlow<AppUpdateDownloadState> = appUpdate.downloadState
+    val installState: StateFlow<ApkInstallState> = apkInstaller.state
     val downloadMirror: StateFlow<UpdateDownloadMirror> = appUpdate.downloadMirror
     val autoCheckEnabled: StateFlow<Boolean> = appUpdate.autoCheckEnabled
     val releaseHistory: StateFlow<List<AppUpdateRelease>> = appUpdate.releaseHistory
@@ -65,6 +73,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun startDownload(release: AppUpdateRelease) {
+        apkInstaller.reset()
         appUpdate.startDownload(release)
     }
 
@@ -73,7 +82,24 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun resetDownloadState() {
+        apkInstaller.reset()
         appUpdate.resetDownloadState()
+    }
+
+    fun installApk(apkFilePath: String) {
+        viewModelScope.launch {
+            apkInstaller.install(apkFilePath)
+        }
+    }
+
+    fun installApkWithSystemChooser(apkFilePath: String) {
+        viewModelScope.launch {
+            apkInstaller.installWithSystemChooser(apkFilePath)
+        }
+    }
+
+    fun resetInstallState() {
+        apkInstaller.reset()
     }
 
     fun setDownloadMirror(mirror: UpdateDownloadMirror) {
@@ -97,5 +123,12 @@ class AppUpdateViewModel @Inject constructor(
         viewModelScope.launch {
             appUpdate.ignoreVersion(versionKey)
         }
+    }
+
+    private object NoOpApkInstallPort : ApkInstallPort {
+        override val state: StateFlow<ApkInstallState> = MutableStateFlow(ApkInstallState.Idle)
+        override suspend fun install(apkFilePath: String) = Unit
+        override suspend fun installWithSystemChooser(apkFilePath: String): Result<Unit> = Result.success(Unit)
+        override fun reset() = Unit
     }
 }

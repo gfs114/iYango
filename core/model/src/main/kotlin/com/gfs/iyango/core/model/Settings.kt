@@ -391,6 +391,20 @@ data class AppPreferences(
     val aiVoiceSpeechRate: Float = 1.0f,
     /** AI 语音输入开口后持续静音自动停止发送。 */
     val aiVoiceAutoStopOnSilence: Boolean = true,
+    /** 进入成绩与学分进度页前要求系统原生生物识别/锁屏验证。 */
+    val biometricLockGrades: Boolean = false,
+    /** 进入教务账号、AI 服务商配置与 WebDAV 凭据页前要求系统原生验证。 */
+    val biometricLockCredentials: Boolean = false,
+    /** 敏感页启用系统窗口 FLAG_SECURE 防截屏与近期任务防窥。 */
+    val preventSensitiveScreenshots: Boolean = false,
+    /** 允许 Android 16+ 系统助手经 AppFunctions 只读查询本地已缓存成绩（与成绩锁互斥）。 */
+    val allowAppFunctionsGrades: Boolean = false,
+    /** 开启户外课（如体育课）时段天气卡片展示与预警评估。 */
+    val outdoorWeatherEnabled: Boolean = true,
+    /** 开启当日户外课恶劣天气（降雨/雷暴/高低温）后台推送提醒。 */
+    val outdoorWeatherNotifyEnabled: Boolean = true,
+    /** 户外课天气查询城市 ID（复用 SolarCities，默认福州阳光学院）。 */
+    val outdoorWeatherCityId: String = "fuzhou",
 ) {
     fun sanitized(): AppPreferences = copy(
         defaultStartTab = defaultStartTab.coerceIn(0, 3),
@@ -436,6 +450,7 @@ data class AppPreferences(
             kotlin.math.abs(aiVoiceSpeechRate - 1.5f) < 0.05f -> 1.5f
             else -> 1.0f
         },
+        outdoorWeatherCityId = outdoorWeatherCityId.trim().ifBlank { "fuzhou" },
     )
 
     companion object {

@@ -102,20 +102,24 @@ class RoomScheduleDataPort @Inject constructor(
         }
     }
 
-    /** 删除课程（单次调整记录与基础课互不影响）。 */
+    /** 删除课程；基础课会联动清理调课锚点与单次覆写，覆写行也可独立删除。 */
     override suspend fun deleteCourse(id: Long) {
-        db.courseDao().deleteById(id)
+        val row = db.courseDao().getById(id) ?: return
+        deleteCourses(row.timetableId, setOf(id))
     }
 
     override suspend fun deleteCourses(timetableId: Long, ids: Set<Long>) {
         if (ids.isEmpty()) return
         db.withTransaction {
             val rows = db.courseDao().getAllByTimetable(timetableId)
-            val baseIds = rows.filter { it.id in ids && (it.overrideOfId ?: 0L) == 0L }.map { it.id }.toSet()
+            val targets = rows.filter { it.id in ids }
+            val baseIds = targets.filter { (it.overrideOfId ?: 0L) == 0L }.map { it.id }.toSet()
+            val directOverrideIds = targets.filter { (it.overrideOfId ?: 0L) > 0L }.map { it.id }.toSet()
             db.occurrenceAdjustmentDao().getByTimetable(timetableId)
                 .filter { it.sourceCourseId in baseIds }
                 .forEach { db.occurrenceAdjustmentDao().deleteAnchor(timetableId, it.sourceCourseId, it.sourceDate) }
-            rows.filter { it.overrideOfId in baseIds }.forEach { db.courseDao().deleteById(it.id) }
+            rows.filter { it.overrideOfId in baseIds || it.id in directOverrideIds }
+                .forEach { db.courseDao().deleteById(it.id) }
             baseIds.forEach { db.courseDao().deleteById(it) }
         }
     }

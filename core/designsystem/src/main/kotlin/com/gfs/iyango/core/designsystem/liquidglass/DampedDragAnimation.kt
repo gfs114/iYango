@@ -7,6 +7,7 @@ package com.gfs.iyango.core.designsystem.liquidglass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * 阻尼拖拽弹性动画控制器，供液态底栏、开关（LiquidToggle）与滑块（LiquidSlider）共用。
  */
+@Stable
 class DampedDragAnimation(
     private val animationScope: CoroutineScope,
     val initialValue: Float,

@@ -688,8 +688,11 @@ internal fun AssistantFormattedText(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             block.lines.forEach { line ->
+                                val annotated = remember(line, codeBg, color, linkColor) {
+                                    parseInlineMarkdownAnnotated(line, codeBg, color, linkColor)
+                                }
                                 Text(
-                                    text = parseInlineMarkdownAnnotated(line, codeBg, color, linkColor),
+                                    text = annotated,
                                     style = style,
                                     color = color.copy(alpha = 0.88f),
                                 )
@@ -711,8 +714,11 @@ internal fun AssistantFormattedText(
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(brand.accent.copy(alpha = 0.75f)),
                                 )
+                                val annotated = remember(item, codeBg, color, linkColor) {
+                                    parseInlineMarkdownAnnotated(item, codeBg, color, linkColor)
+                                }
                                 Text(
-                                    text = parseInlineMarkdownAnnotated(item, codeBg, color, linkColor),
+                                    text = annotated,
                                     style = style,
                                     color = color,
                                     modifier = Modifier.weight(1f),
@@ -733,8 +739,11 @@ internal fun AssistantFormattedText(
                                     style = style.copy(fontWeight = FontWeight.SemiBold),
                                     color = brand.accent,
                                 )
+                                val annotated = remember(item, codeBg, color, linkColor) {
+                                    parseInlineMarkdownAnnotated(item, codeBackground = codeBg, codeColor = color, linkColor = linkColor)
+                                }
                                 Text(
-                                    text = parseInlineMarkdownAnnotated(item, codeBackground = codeBg, codeColor = color, linkColor = linkColor),
+                                    text = annotated,
                                     style = style,
                                     color = color,
                                     modifier = Modifier.weight(1f),
@@ -911,8 +920,11 @@ private fun AssistantMarkdownTable(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 table.headers.forEach { header ->
+                    val annotated = remember(header, codeBg, textColor, linkColor) {
+                        parseInlineMarkdownAnnotated(header, codeBg, textColor, linkColor)
+                    }
                     Text(
-                        text = parseInlineMarkdownAnnotated(header, codeBg, textColor, linkColor),
+                        text = annotated,
                         style = style.copy(fontWeight = FontWeight.SemiBold),
                         color = textColor,
                         modifier = Modifier.widthIn(min = 68.dp, max = 180.dp),
@@ -928,8 +940,11 @@ private fun AssistantMarkdownTable(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     row.forEach { cell ->
+                        val annotated = remember(cell, codeBg, textColor, linkColor) {
+                            parseInlineMarkdownAnnotated(cell, codeBg, textColor, linkColor)
+                        }
                         Text(
-                            text = parseInlineMarkdownAnnotated(cell, codeBg, textColor, linkColor),
+                            text = annotated,
                             style = style,
                             color = textColor,
                             modifier = Modifier.widthIn(min = 68.dp, max = 180.dp),

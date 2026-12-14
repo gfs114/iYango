@@ -40,7 +40,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:includeFontPadding="false"
-                android:text="明理楼 A101 · 10:00-11:40"
+                android:text="明理楼 A101 10:00-11:40"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="11.5sp" />
         </LinearLayout>

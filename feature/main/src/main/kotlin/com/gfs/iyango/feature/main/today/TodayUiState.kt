@@ -2,6 +2,7 @@ package com.gfs.iyango.feature.main.today
 
 import com.gfs.iyango.core.domain.CourseOccurrence
 import com.gfs.iyango.core.domain.HolidayDayInfo
+import com.gfs.iyango.core.domain.OutdoorWeatherAlert
 import com.gfs.iyango.core.domain.PartnerTodaySummary
 import com.gfs.iyango.core.model.Course
 import com.gfs.iyango.core.model.Exam
@@ -52,6 +53,8 @@ sealed interface TodayUiState {
         val todayHoliday: HolidayDayInfo? = null,
         val isTemporaryDay: Boolean = false,
         val partnerSummary: PartnerTodaySummary? = null,
+        val outdoorWeatherAlerts: Map<String, OutdoorWeatherAlert> = emptyMap(),
+        val allExams: List<Exam> = emptyList(),
     ) : TodayUiState {
 
         /** 详情弹层的展示周（供单次调整默认值）。 */

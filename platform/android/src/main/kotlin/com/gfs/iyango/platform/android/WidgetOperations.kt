@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /** Explicit, immutable per-widget operations; the provider is never exported. */
 object WidgetIntents {
@@ -140,9 +141,6 @@ object WidgetRefreshAlarm {
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WidgetRefreshAlarm.ACTION) return
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try { WidgetRefreshAlarm.refreshAll(context) } finally { pending.finish() }
-        }
+        goAsyncWithTimeout { WidgetRefreshAlarm.refreshAll(context) }
     }
 }

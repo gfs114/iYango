@@ -4,10 +4,11 @@
   凭据密文与设备本地的系统记录跨设备恢复。
 
   排除项：
-  - 教务凭据/Cookie 密文：只有本机 Keystore 密钥可解，跨设备恢复无意义且不应外流；
+  - 教务凭据/Cookie 密文与 AI/WebDAV 配置：只有本机 Keystore 密钥可解，跨设备恢复无意义且不应外流；
   - app_settings DataStore：保存用户选定的系统日历 id 与同步状态；
   - iyango.db：内含系统日历事件/闹钟映射与桌面组件宿主 id，跨设备不可沿用；
-  - 壁纸：路径与图片由手动导出/导入负责，避免系统备份体积膨胀。
+  - 壁纸、自定义字体与组件背景：路径由手动导出/导入负责，避免系统备份体积膨胀；
+  - 诊断与崩溃日志：可能含会话与账号片段。
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="iyango_credentials.xml" />
@@ -15,14 +16,21 @@
     <exclude domain="sharedpref" path="iyango_ai_usage.xml" />
     <exclude domain="sharedpref" path="iyango_update_prefs.xml" />
     <exclude domain="sharedpref" path="widget_days.xml" />
+    <exclude domain="sharedpref" path="demo_seed.xml" />
     <exclude domain="sharedpref" path="reminder_plan.xml" />
     <exclude domain="sharedpref" path="auto_silent_plan.xml" />
     <exclude domain="sharedpref" path="iyango_webdav_credentials.xml" />
+    <exclude domain="sharedpref" path="iyango_webdav_config.xml" />
     <exclude domain="file" path="credentials" />
     <exclude domain="file" path="datastore/app_settings.preferences_pb" />
+    <exclude domain="file" path="datastore/grade_notify_state.preferences_pb" />
     <exclude domain="database" path="iyango.db" />
     <exclude domain="database" path="iyango.db-wal" />
     <exclude domain="database" path="iyango.db-shm" />
     <exclude domain="database" path="iyango.db-journal" />
     <exclude domain="file" path="wallpapers" />
+    <exclude domain="file" path="fonts" />
+    <exclude domain="file" path="diagnostics" />
+    <exclude domain="file" path="logs" />
+    <exclude domain="external" path="." />
 </full-backup-content>

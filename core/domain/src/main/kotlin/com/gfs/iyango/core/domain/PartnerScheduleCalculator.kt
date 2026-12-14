@@ -112,24 +112,51 @@ object PartnerScheduleCalculator {
         return earliest
     }
 
+    /**
+     * 计算双方在指定基准时刻（默认全天 08:00–22:00）内的全部共同空闲区间（每段至少 30 分钟）。
+     */
+    fun findAllCommonFreeSlots(
+        myOccurrences: List<CourseOccurrence>,
+        partnerOccurrences: List<CourseOccurrence>,
+        startMinute: Int = DAY_WINDOW_START_MINUTE,
+        endMinute: Int = DAY_WINDOW_END_MINUTE,
+    ): List<TimeRangeMinutes> {
+        val windowStart = maxOf(startMinute, DAY_WINDOW_START_MINUTE)
+        val windowEnd = minOf(endMinute, DAY_WINDOW_END_MINUTE)
+        if (windowStart + MIN_COMMON_FREE_MINUTES > windowEnd) return emptyList()
+
+        val myTimed = timedSorted(myOccurrences)
+        val partnerTimed = timedSorted(partnerOccurrences)
+        return findCommonFreeSlots(myTimed, partnerTimed, windowStart, windowEnd)
+    }
+
     private fun findNextCommonFree(
         myTimed: List<CourseOccurrence>,
         partnerTimed: List<CourseOccurrence>,
         nowMinute: Int,
     ): TimeRangeMinutes? {
         val windowStart = maxOf(nowMinute, DAY_WINDOW_START_MINUTE)
-        if (windowStart + MIN_COMMON_FREE_MINUTES > DAY_WINDOW_END_MINUTE) return null
+        return findCommonFreeSlots(myTimed, partnerTimed, windowStart, DAY_WINDOW_END_MINUTE).firstOrNull()
+    }
+
+    private fun findCommonFreeSlots(
+        myTimed: List<CourseOccurrence>,
+        partnerTimed: List<CourseOccurrence>,
+        windowStart: Int,
+        windowEnd: Int,
+    ): List<TimeRangeMinutes> {
+        if (windowStart + MIN_COMMON_FREE_MINUTES > windowEnd) return emptyList()
 
         val busy = (myTimed + partnerTimed)
             .mapNotNull { occ ->
-                val s = occ.startMinute!!.coerceIn(windowStart, DAY_WINDOW_END_MINUTE)
-                val e = occ.endMinute!!.coerceIn(windowStart, DAY_WINDOW_END_MINUTE)
+                val s = occ.startMinute!!.coerceIn(windowStart, windowEnd)
+                val e = occ.endMinute!!.coerceIn(windowStart, windowEnd)
                 if (e > s) s to e else null
             }
             .sortedWith(compareBy({ it.first }, { it.second }))
 
         if (busy.isEmpty()) {
-            return TimeRangeMinutes(windowStart, DAY_WINDOW_END_MINUTE)
+            return listOf(TimeRangeMinutes(windowStart, windowEnd))
         }
 
         val merged = mutableListOf<Pair<Int, Int>>()
@@ -142,16 +169,17 @@ object PartnerScheduleCalculator {
             }
         }
 
+        val result = mutableListOf<TimeRangeMinutes>()
         var cursor = windowStart
         for ((busyStart, busyEnd) in merged) {
             if (busyStart - cursor >= MIN_COMMON_FREE_MINUTES) {
-                return TimeRangeMinutes(cursor, busyStart)
+                result += TimeRangeMinutes(cursor, busyStart)
             }
             cursor = maxOf(cursor, busyEnd)
         }
-        if (DAY_WINDOW_END_MINUTE - cursor >= MIN_COMMON_FREE_MINUTES) {
-            return TimeRangeMinutes(cursor, DAY_WINDOW_END_MINUTE)
+        if (windowEnd - cursor >= MIN_COMMON_FREE_MINUTES) {
+            result += TimeRangeMinutes(cursor, windowEnd)
         }
-        return null
+        return result
     }
 }

@@ -144,6 +144,24 @@ object IYangoDatabaseMigrations {
         }
     }
 
+    /** v9 → v10：补齐教务、AI 历史、同步与系统映射的查询索引。 */
+    val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS `index_classroom_cache_connectionId_termValue`")
+            V10_INDICES.forEach(db::execSQL)
+        }
+    }
+
+    val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `grade_notification_pending` (`accountKey` TEXT NOT NULL, " +
+                    "`payloadJson` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_grade_notification_pending_accountKey` ON `grade_notification_pending` (`accountKey`)")
+        }
+    }
+
     /** 全部迁移，按版本顺序排列；生产构建一次性注册，Room 自行择路。 */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -154,6 +172,8 @@ object IYangoDatabaseMigrations {
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
+        MIGRATION_9_10,
+        MIGRATION_10_11,
     )
 
     /** v2 course 表建表 SQL（与 data/schemas/…/2.json 的 createSql 逐字一致）。 */
@@ -512,6 +532,18 @@ object IYangoDatabaseMigrations {
             "ON `ai_chat_message` (`sessionId`)",
         "CREATE INDEX IF NOT EXISTS `index_ai_chat_message_createdAt` " +
             "ON `ai_chat_message` (`createdAt`)",
+    )
+
+    private val V10_INDICES: List<String> = listOf(
+        "CREATE INDEX IF NOT EXISTS `index_timetable_source_connectionId_schoolTerm` ON `timetable` (`source`, `connectionId`, `schoolTerm`)",
+        "CREATE INDEX IF NOT EXISTS `index_timetable_source_schoolTerm` ON `timetable` (`source`, `schoolTerm`)",
+        "CREATE INDEX IF NOT EXISTS `index_ai_chat_message_sessionId_createdAt` ON `ai_chat_message` (`sessionId`, `createdAt`)",
+        "CREATE INDEX IF NOT EXISTS `index_sync_batch_read` ON `sync_batch` (`read`)",
+        "CREATE INDEX IF NOT EXISTS `index_sync_batch_finishedAt` ON `sync_batch` (`finishedAt`)",
+        "CREATE INDEX IF NOT EXISTS `index_sync_batch_connectionId_timetableId_semester` ON `sync_batch` (`connectionId`, `timetableId`, `semester`)",
+        "CREATE INDEX IF NOT EXISTS `index_system_mapping_ownerId` ON `system_mapping` (`ownerId`)",
+        "CREATE INDEX IF NOT EXISTS `index_import_record_source` ON `import_record` (`source`)",
+        "CREATE INDEX IF NOT EXISTS `index_classroom_cache_connectionId_termValue_kind` ON `classroom_cache` (`connectionId`, `termValue`, `kind`)",
     )
 
     private val V9_AI_CHAT_COLUMNS: List<String> = listOf(

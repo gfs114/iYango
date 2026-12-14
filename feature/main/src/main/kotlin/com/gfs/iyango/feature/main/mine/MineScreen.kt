@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gfs.iyango.core.designsystem.component.DissolveBurst
 import com.gfs.iyango.core.designsystem.component.GlassTopBar
+import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
 import com.gfs.iyango.core.designsystem.component.GlassScaffold
 import com.gfs.iyango.core.designsystem.component.SectionHeader
 import com.gfs.iyango.core.designsystem.component.SettingSwitchRow
@@ -115,10 +118,20 @@ fun MineScreen(
     connection: SchoolConnection? = null,
     onNavigate: (MineDestination) -> Unit = {},
     onOpenCategory: (MineCategory) -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
 ) {
     GlassScaffold(
         modifier = Modifier.fillMaxSize(),
-        topBar = { GlassTopBar(title = "我的") },
+        topBar = {
+            GlassTopBar(
+                title = "我的",
+                actions = {
+                    GlassTopBarIconButton(onClick = onOpenGlobalSearch) {
+                        Icon(Icons.Filled.Search, contentDescription = "全局搜索")
+                    }
+                },
+            )
+        },
         containerColor = Color.Transparent,
         // Root Dock padding already includes the bottom system inset; the header owns top.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -145,6 +158,7 @@ fun MineScreen(
                 listOf(
                     MineDestination.AI_ASSISTANT,
                     MineDestination.REMINDER,
+                    MineDestination.PRIVACY,
                     MineDestination.ABOUT,
                 ).forEach { destination ->
                     add(Triple(destination.icon, destination.title) { onNavigate(destination) })
@@ -291,6 +305,7 @@ internal fun MineMenuRow(icon: ImageVector, title: String, onClick: () -> Unit) 
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) { role = Role.Button }
             .clickable(onClick = onClick),
     ) {
         Row(

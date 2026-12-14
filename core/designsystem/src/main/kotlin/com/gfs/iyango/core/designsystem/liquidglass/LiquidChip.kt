@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
+import com.gfs.iyango.core.designsystem.theme.inkOnColor
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangularShape
 
@@ -65,7 +66,8 @@ fun LiquidFilterChip(
 
     val contentColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        selected -> Color.White
+        // 选中底色为强调色染玻璃，按底色亮度自动选墨，避免高亮强调色上白字不可读。
+        selected -> inkOnColor(selectedTintColor, darkTheme = !isLight)
         else -> MaterialTheme.colorScheme.onSurface
     }
     val borderStroke = when {

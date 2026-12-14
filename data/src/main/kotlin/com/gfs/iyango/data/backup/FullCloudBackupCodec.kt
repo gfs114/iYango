@@ -1,6 +1,7 @@
 package com.gfs.iyango.data.backup
 
 import androidx.room.withTransaction
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.SettingsBackupPort
 import com.gfs.iyango.core.domain.SettingsBackupReadResult
 import com.gfs.iyango.core.domain.WebDavBackupPreview
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 全量云备份编解码器（课表、学期、作息、课程、调课/临时整天、考试 + 设置 JSON）。
@@ -181,7 +183,7 @@ class FullCloudBackupCodec @Inject constructor(
         val temporaryDays = timetables.flatMap { table ->
             db.temporaryDayDao().getByTimetable(table.id)
         }
-        val settingsExport = runCatching {
+        val settingsExport = runSuspendCatching {
             settingsBackup.export(includeWallpaper = false).bytes.toString(Charsets.UTF_8)
         }.getOrDefault("")
 
@@ -321,12 +323,12 @@ class FullCloudBackupCodec @Inject constructor(
     suspend fun restoreFromBytes(fileName: String, bytes: ByteArray): WebDavBackupPreview {
         val doc = decodeDocument(bytes)
         db.withTransaction {
+            val tableIdMap = HashMap<Long, Long>()
             val existingTables = db.timetableDao().getAll()
             existingTables.forEach { db.timetableDao().deleteById(it.id) }
             val existingExams = db.examDao().observeAll().firstOrNull().orEmpty()
             existingExams.forEach { db.examDao().deleteById(it.id) }
 
-            val tableIdMap = HashMap<Long, Long>()
             var currentAssigned = false
             doc.timetables.forEach { table ->
                 val isCurrent = table.isCurrent && !currentAssigned
@@ -356,7 +358,7 @@ class FullCloudBackupCodec @Inject constructor(
 
             doc.semesters.forEach { sem ->
                 val mappedTableId = tableIdMap[sem.oldTimetableId] ?: return@forEach
-                val parsedDate = runCatching { LocalDate.parse(sem.startDate) }.getOrNull() ?: return@forEach
+                val parsedDate = runSuspendCatching { LocalDate.parse(sem.startDate) }.getOrNull() ?: return@forEach
                 db.semesterDao().upsert(
                     SemesterEntity(
                         id = 0L,
@@ -396,7 +398,7 @@ class FullCloudBackupCodec @Inject constructor(
 
             suspend fun insertCourse(c: CloudCourse, overrideTargetId: Long?) {
                 val mappedTableId = tableIdMap[c.oldTimetableId] ?: return
-                val weekType = runCatching { WeekType.valueOf(c.weekType) }.getOrDefault(WeekType.EVERY)
+                val weekType = runSuspendCatching { WeekType.valueOf(c.weekType) }.getOrDefault(WeekType.EVERY)
                 val newId = db.courseDao().upsert(
                     CourseEntity(
                         id = 0L,
@@ -445,7 +447,7 @@ class FullCloudBackupCodec @Inject constructor(
             doc.adjustments.forEach { adj ->
                 val mappedTableId = tableIdMap[adj.oldTimetableId] ?: return@forEach
                 val mappedCourseId = courseIdMap[adj.sourceCourseOldId] ?: return@forEach
-                val adjType = runCatching { AdjustmentType.valueOf(adj.type) }.getOrNull() ?: return@forEach
+                val adjType = runSuspendCatching { AdjustmentType.valueOf(adj.type) }.getOrNull() ?: return@forEach
                 db.occurrenceAdjustmentDao().insert(
                     OccurrenceAdjustmentEntity(
                         id = 0L,
@@ -488,7 +490,7 @@ class FullCloudBackupCodec @Inject constructor(
                     doc.exams.map { exam ->
                         ExamEntity(
                             id = 0L,
-                            source = runCatching { ExamSource.valueOf(exam.source) }.getOrDefault(ExamSource.MANUAL),
+                            source = runSuspendCatching { ExamSource.valueOf(exam.source) }.getOrDefault(ExamSource.MANUAL),
                             connectionId = "",
                             semester = exam.semester,
                             subject = exam.subject,
@@ -501,25 +503,22 @@ class FullCloudBackupCodec @Inject constructor(
                             location = exam.location,
                             seat = exam.seat,
                             note = exam.note,
-                            status = runCatching { ExamStatus.valueOf(exam.status) }.getOrDefault(ExamStatus.SCHEDULED),
+                            status = runSuspendCatching { ExamStatus.valueOf(exam.status) }.getOrDefault(ExamStatus.SCHEDULED),
                             sourceExamId = exam.sourceExamId,
                             updatedAt = exam.updatedAt,
                         )
                     },
                 )
             }
-        }
-
-        if (doc.settingsJson.isNotBlank()) {
-            val read = settingsBackup.read(doc.settingsJson.toByteArray(Charsets.UTF_8))
-            if (read is SettingsBackupReadResult.Ready) {
-                settingsBackup.restore(
-                    token = read.preview.token,
-                    includeWallpaper = false,
-                    overwriteCreditPlans = false,
-                )
+            if (doc.settingsJson.isNotBlank()) {
+                val settingsJson = remapDisplayTimetableIds(doc.settingsJson, tableIdMap)
+                when (val read = settingsBackup.read(settingsJson.encodeToByteArray())) {
+                    is SettingsBackupReadResult.Failed -> error(read.message)
+                    is SettingsBackupReadResult.Ready -> settingsBackup.restoreForCloud(read.preview.token).getOrThrow()
+                }
             }
         }
+        if (doc.settingsJson.isNotBlank()) settingsBackup.refreshAfterRestore()
 
         return WebDavBackupPreview(
             fileName = fileName,
@@ -529,6 +528,27 @@ class FullCloudBackupCodec @Inject constructor(
             examCount = doc.exams.size,
             hasSettings = doc.settingsJson.isNotBlank(),
         )
+    }
+
+    /**
+     * 把设置 JSON 里 `display.byTimetable` 的课表 id 键换成还原后的新 id。
+     *
+     * 结构解析失败或没有该项时原样返回，绝不让重映射本身阻断还原。
+     */
+    private fun remapDisplayTimetableIds(settingsJson: String, tableIdMap: Map<Long, Long>): String {
+        if (tableIdMap.isEmpty()) return settingsJson
+        val root = runSuspendCatching { jsonFormat.parseToJsonElement(settingsJson) }.getOrNull() as? JsonObject
+            ?: return settingsJson
+        val display = root["display"] as? JsonObject ?: return settingsJson
+        val byTimetable = display["byTimetable"] as? JsonObject ?: return settingsJson
+        val remapped = JsonObject(
+            byTimetable.mapNotNull { (key, value) ->
+                val newId = key.toLongOrNull()?.let { tableIdMap[it] } ?: return@mapNotNull null
+                newId.toString() to value
+            }.toMap(),
+        )
+        val newRoot = JsonObject(root + ("display" to JsonObject(display + ("byTimetable" to remapped))))
+        return newRoot.toString()
     }
 
     internal fun decodeDocument(bytes: ByteArray): CloudBackupDocument {

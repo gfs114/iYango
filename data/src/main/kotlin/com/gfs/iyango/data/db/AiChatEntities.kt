@@ -32,6 +32,7 @@ data class AiChatSessionEntity(
     indices = [
         Index(value = ["sessionId"]),
         Index(value = ["createdAt"]),
+        Index(value = ["sessionId", "createdAt"]),
     ],
 )
 data class AiChatMessageEntity(

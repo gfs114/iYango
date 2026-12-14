@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gfs.iyango.core.domain.AiApiProtocol
 import com.gfs.iyango.core.domain.AiConfigStorePort
+import com.gfs.iyango.core.domain.AiExamImportParseResult
 import com.gfs.iyango.core.domain.AiImagePayload
 import com.gfs.iyango.core.domain.AiImportParseResult
 import com.gfs.iyango.core.domain.AiModelInfo
+import com.gfs.iyango.core.domain.AiParsedExamItem
 import com.gfs.iyango.core.domain.AiProviderConfig
 import com.gfs.iyango.core.domain.AiProviderPreset
 import com.gfs.iyango.core.domain.AiProviderProfile
 import com.gfs.iyango.core.domain.AiScheduleImportPort
+import com.gfs.iyango.core.domain.ExamRepositoryPort
 import com.gfs.iyango.core.domain.ImportWriteMode
 import com.gfs.iyango.core.domain.ScheduleImportOptions
 import com.gfs.iyango.core.domain.ScheduleImportPreview
@@ -18,20 +21,48 @@ import com.gfs.iyango.core.domain.ScheduleImportReadResult
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
 import com.gfs.iyango.core.domain.ScheduleTransferPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
+import com.gfs.iyango.core.model.Exam
+import com.gfs.iyango.core.model.ExamSource
+import com.gfs.iyango.core.model.ExamStatus
 import com.gfs.iyango.core.model.Timetable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** AI 拍图/文本导入的目标类别：课表 或 考试与作业。 */
+enum class AiImportTargetKind(val label: String) {
+    SCHEDULE("课表"),
+    EXAM_TASK("考试与作业"),
+}
+
+/** 识别出的单条考试/作业预览项（带本地重复检测标记）。 */
+data class AiExamPreviewItem(
+    val key: String,
+    val item: AiParsedExamItem,
+    val duplicateExisting: Boolean = false,
+)
+
+private object NoopExamRepository : ExamRepositoryPort {
+    override fun observeAll(): Flow<List<Exam>> = flowOf(emptyList())
+    override fun observeInRange(from: LocalDate, to: LocalDate): Flow<List<Exam>> = flowOf(emptyList())
+    override suspend fun get(id: Long): Exam? = null
+    override suspend fun save(exam: Exam): Long = 0L
+    override suspend fun delete(id: Long) = Unit
+    override suspend fun replaceSchoolExams(connectionId: String, semester: String, exams: List<Exam>) = Unit
+}
 
 /**
  * BYOK 拍图 / 文本 AI 课表导入 ViewModel。
@@ -46,6 +77,7 @@ class AiImportViewModel @Inject constructor(
     private val transfer: ScheduleTransferPort,
     private val timetableRepository: TimetableRepositoryPort,
     private val clock: Clock,
+    private val examRepository: ExamRepositoryPort = NoopExamRepository,
 ) : ViewModel() {
 
     val profiles = MutableStateFlow<List<AiProviderProfile>>(listOf(AiProviderProfile()))
@@ -70,6 +102,10 @@ class AiImportViewModel @Inject constructor(
     val attachedImages = MutableStateFlow<List<AiImagePayload>>(emptyList())
     val aiWarnings = MutableStateFlow<List<String>>(emptyList())
     val parsing = MutableStateFlow(false)
+
+    val targetKind = MutableStateFlow(AiImportTargetKind.SCHEDULE)
+    val examPreview = MutableStateFlow<List<AiExamPreviewItem>>(emptyList())
+    val selectedExamKeys = MutableStateFlow<Set<String>>(emptySet())
 
     val preview = MutableStateFlow<ScheduleImportPreview?>(null)
     val mode = MutableStateFlow(ImportWriteMode.CREATE)
@@ -292,6 +328,12 @@ class AiImportViewModel @Inject constructor(
         attachedImages.value = current.filterIndexed { idx, _ -> idx != index }
     }
 
+    fun setTargetKind(kind: AiImportTargetKind) {
+        if (targetKind.value == kind) return
+        targetKind.value = kind
+        dismissPreview()
+    }
+
     fun startParse() {
         if (parsing.value || busy.value) return
         val current = currentConfig()
@@ -301,7 +343,11 @@ class AiImportViewModel @Inject constructor(
             return
         }
         if (textInput.value.isBlank() && attachedImages.value.isEmpty()) {
-            error.value = "请添加课表截图或输入需要解析的文本"
+            error.value = if (targetKind.value == AiImportTargetKind.EXAM_TASK) {
+                "请添加考试或作业截图，或输入需要解析的文本"
+            } else {
+                "请添加课表截图或输入需要解析的文本"
+            }
             return
         }
         parseJob?.cancel()
@@ -315,6 +361,36 @@ class AiImportViewModel @Inject constructor(
                 runCatching { aiConfigStore.save(current) }
                 configConfigured.value = current.isConfigured
                 val referenceDate = LocalDate.now(clock).toString()
+                if (targetKind.value == AiImportTargetKind.EXAM_TASK) {
+                    when (val result = aiImport.parseExamsAndTasks(
+                        config = current,
+                        textInput = textInput.value,
+                        images = attachedImages.value,
+                        referenceDateIso = referenceDate,
+                    )) {
+                        is AiExamImportParseResult.Failed -> {
+                            error.value = result.message
+                        }
+                        is AiExamImportParseResult.Ready -> {
+                            val existingSignatures = runCatching { examRepository.observeAll().first() }
+                                .getOrDefault(emptyList())
+                                .mapTo(HashSet()) { examDedupKey(it.subject, it.date) }
+                            val items = result.items.mapIndexed { idx, parsed ->
+                                val dup = examDedupKey(parsed.subject, parsed.date) in existingSignatures
+                                AiExamPreviewItem(
+                                    key = "exam_${idx}_${parsed.subject}_${parsed.date}",
+                                    item = parsed,
+                                    duplicateExisting = dup,
+                                )
+                            }
+                            aiWarnings.value = result.warnings
+                            examPreview.value = items
+                            val nonDupKeys = items.filterNot { it.duplicateExisting }.mapTo(HashSet()) { it.key }
+                            selectedExamKeys.value = nonDupKeys.ifEmpty { items.mapTo(HashSet()) { it.key } }
+                        }
+                    }
+                    return@launch
+                }
                 when (val result = aiImport.parseSchedule(
                     config = current,
                     textInput = textInput.value,
@@ -376,10 +452,69 @@ class AiImportViewModel @Inject constructor(
 
     fun dismissPreview() {
         preview.value = null
+        examPreview.value = emptyList()
+        selectedExamKeys.value = emptySet()
         aiWarnings.value = emptyList()
         confirmDuplicate.value = false
         selectedKeys.value = emptySet()
     }
+
+    fun toggleExamKey(key: String) {
+        selectedExamKeys.value = selectedExamKeys.value.let { current ->
+            if (key in current) current - key else current + key
+        }
+    }
+
+    fun selectAllExams() {
+        selectedExamKeys.value = examPreview.value.mapTo(HashSet()) { it.key }
+    }
+
+    fun clearExamSelection() {
+        selectedExamKeys.value = emptySet()
+    }
+
+    fun commitExams() {
+        val chosen = examPreview.value.filter { it.key in selectedExamKeys.value }
+        if (chosen.isEmpty()) {
+            error.value = "请至少选择一条考试或作业"
+            return
+        }
+        viewModelScope.launch {
+            busy.value = true
+            error.value = null
+            runCatching {
+                val nowMillis = clock.millis()
+                val fallbackDate = LocalDate.now(clock).toString()
+                chosen.forEach { entry ->
+                    val parsed = entry.item
+                    examRepository.save(
+                        Exam(
+                            source = ExamSource.MANUAL,
+                            subject = parsed.subject.trim(),
+                            type = parsed.type.ifBlank { "考试" },
+                            date = parsed.date.ifBlank { fallbackDate },
+                            endDate = parsed.endDate,
+                            startTime = parsed.startTime,
+                            endTime = parsed.endTime,
+                            location = parsed.location,
+                            seat = parsed.seat,
+                            note = parsed.note,
+                            status = ExamStatus.SCHEDULED,
+                            updatedAt = nowMillis,
+                        ),
+                    )
+                }
+                doneMessage.value = "已导入 ${chosen.size} 项考试与作业"
+                examPreview.value = emptyList()
+                selectedExamKeys.value = emptySet()
+                aiWarnings.value = emptyList()
+            }.onFailure { error.value = it.message ?: "导入失败" }
+            busy.value = false
+        }
+    }
+
+    private fun examDedupKey(subject: String, date: String): String =
+        "${subject.trim().lowercase(Locale.ROOT)}|${date.trim()}"
 
     fun setMode(value: ImportWriteMode) {
         mode.value = value

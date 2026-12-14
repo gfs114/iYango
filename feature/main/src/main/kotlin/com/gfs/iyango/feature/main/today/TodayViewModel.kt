@@ -21,6 +21,8 @@ import com.gfs.iyango.core.domain.HolidayMakeupCodec
 import com.gfs.iyango.core.domain.HolidayRepositoryPort
 import com.gfs.iyango.core.domain.MoveOccurrence
 import com.gfs.iyango.core.domain.NoopHolidayRepository
+import com.gfs.iyango.core.domain.NoopWeatherRepository
+import com.gfs.iyango.core.domain.OutdoorWeatherEvaluator
 import com.gfs.iyango.core.domain.PartnerScheduleCalculator
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.RefreshOutcome
@@ -29,6 +31,8 @@ import com.gfs.iyango.core.domain.ResolveScheduleOccurrences
 import com.gfs.iyango.core.domain.ScheduleDataPort
 import com.gfs.iyango.core.domain.SchoolAuthPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
+import com.gfs.iyango.core.domain.WeatherForecastSnapshot
+import com.gfs.iyango.core.domain.WeatherRepositoryPort
 import com.gfs.iyango.core.model.OccurrenceAdjustment
 import com.gfs.iyango.core.model.Course
 import com.gfs.iyango.core.model.Exam
@@ -91,6 +95,7 @@ class TodayViewModel @Inject constructor(
     private val appSettings: AppSettingsPort,
     auth: SchoolAuthPort,
     private val holidayRepository: HolidayRepositoryPort = NoopHolidayRepository,
+    private val weatherRepository: WeatherRepositoryPort = NoopWeatherRepository,
 ) : ViewModel() {
 
     /** 当前课表生效的显示设置（色板等呈现项），供今日页卡片取色。 */
@@ -250,6 +255,33 @@ class TodayViewModel @Inject constructor(
             emit(null)
         }
 
+    private val hasOutdoorCourse: Flow<Boolean> = snapshots
+        .map { result ->
+            result.getOrNull()?.days?.any { day -> day.occurrences.any { it.course.isOutdoor } } == true
+        }
+        .distinctUntilChanged()
+
+    private val outdoorWeatherSnapshot: Flow<WeatherForecastSnapshot?> = combine(
+        appSettings.appPreferences.map { it.outdoorWeatherEnabled to it.outdoorWeatherCityId }.distinctUntilChanged(),
+        hasOutdoorCourse,
+        localObservationRevision,
+    ) { (enabled, cityId), hasOutdoor, _ ->
+        Triple(enabled, cityId, hasOutdoor)
+    }.distinctUntilChanged().flatMapLatest { (enabled, cityId, hasOutdoor) ->
+        if (!enabled || !hasOutdoor) {
+            flowOf<WeatherForecastSnapshot?>(null)
+        } else {
+            flow<WeatherForecastSnapshot?> {
+                emit(null)
+                val snapshot = runCatching { weatherRepository.fetchForecast(cityId) }.getOrNull()
+                emit(snapshot)
+            }
+        }
+    }.catch { error ->
+        if (error is CancellationException) throw error
+        emit(null)
+    }
+
     val state: StateFlow<TodayUiState> = localObservationRevision.flatMapLatest {
         flow {
             emitAll(snapshots.combine(presentationNow) { result, instant ->
@@ -283,6 +315,26 @@ class TodayViewModel @Inject constructor(
                 } else {
                     schedule
                 }
+            }.combine(outdoorWeatherSnapshot) { schedule, forecast ->
+                if (schedule is TodayUiState.Ready && forecast != null) {
+                    val allOccurrences = schedule.effectiveDays.flatMap { it.occurrences }
+                    val alerts = OutdoorWeatherEvaluator.evaluateAll(allOccurrences, forecast)
+                    if (alerts.isEmpty()) {
+                        schedule
+                    } else {
+                        schedule.copy(
+                            todayRows = schedule.todayRows.map { row ->
+                                row.copy(outdoorWeather = alerts[row.occurrence.occurrenceId])
+                            },
+                            tomorrowRows = schedule.tomorrowRows.map { row ->
+                                row.copy(outdoorWeather = alerts[row.occurrence.occurrenceId])
+                            },
+                            outdoorWeatherAlerts = alerts,
+                        )
+                    }
+                } else {
+                    schedule
+                }
             })
         }.catch { failure ->
             if (failure is CancellationException) throw failure
@@ -312,6 +364,7 @@ class TodayViewModel @Inject constructor(
             upcomingExams = upcomingExams(source.exams, today, now), effectiveDays = source.days,
             now = now, timing = TodayCourseTiming.project(source.days.flatMap { it.occurrences }, now),
             isTemporaryDay = todaySchedule.isTemporaryDay,
+            allExams = source.exams,
         )
     }
 

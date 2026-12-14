@@ -66,6 +66,10 @@ interface WallpaperStore {
     /** 读取已保存壁纸的原始字节（用于设置备份）；不存在/越界返回 null。 */
     suspend fun readBytes(relativePath: String): ByteArray?
 
+    /** 读取备份所剩容量内的壁纸，超限时让本次导出失败。 */
+    suspend fun readBytes(relativePath: String, maxBytes: Int): ByteArray? =
+        readBytes(relativePath)?.also { require(it.size <= maxBytes) { "壁纸过大，无法导出设置备份" } }
+
     /** 从设置备份中的图片字节按同一规则限界解码（不裁剪），写临时文件。 */
     suspend fun prepareFromBytes(bytes: ByteArray): PreparedWallpaper?
 

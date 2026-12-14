@@ -125,7 +125,8 @@ object WidgetPresentation {
                 }
             }
         }
-        return if (parts.isEmpty()) "" else " · " + parts.joinToString(" · ")
+        // 规范禁止用圆点拼接信息项；副标题为单行 RemoteViews 文本，用空格分区。
+        return parts.joinToString(" ")
     }
 
     /**
@@ -221,11 +222,11 @@ object WidgetPresentation {
             val teacher = compactTeachers(inProgress.course.teacher)
             val detail = buildString {
                 append(startStr).append("-").append(endStr)
-                if (teacher.isNotEmpty()) append(" · ").append(teacher)
+                if (teacher.isNotEmpty()) append(" ").append(teacher)
             }
             return NextClassPillState(
                 courseName = inProgress.course.name,
-                subtitle = "$room · 距下课 ${remain} 分钟",
+                subtitle = "$room 距下课 ${remain} 分钟",
                 detailLine = detail,
                 badgeText = "上课中",
                 isInProgress = true,
@@ -255,12 +256,12 @@ object WidgetPresentation {
             val subtitle = listOfNotNull(
                 room.takeIf { it.isNotBlank() },
                 timeRange,
-            ).joinToString(" · ")
+            ).joinToString(" ")
             val teacher = compactTeachers(upcomingToday.course.teacher)
             val detail = listOfNotNull(
                 "第${upcomingToday.course.startSection}-${upcomingToday.course.endSection}节",
                 teacher.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
+            ).joinToString(" ")
             return NextClassPillState(
                 courseName = upcomingToday.course.name,
                 subtitle = subtitle,
@@ -283,10 +284,10 @@ object WidgetPresentation {
             val detail = listOfNotNull(
                 "明天 $timeStr",
                 teacher.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
+            ).joinToString(" ")
             return NextClassPillState(
                 courseName = tomorrowFirst.course.name,
-                subtitle = "明天 $timeStr · $room",
+                subtitle = "明天 $timeStr $room",
                 detailLine = detail,
                 badgeText = "明天",
                 isInProgress = false,

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * 主题色预设：6 组浅/深成对的强调色（对应 ui-baseline §1.3）。
@@ -25,8 +26,8 @@ enum class AccentPreset(val label: String, val light: String, val dark: String) 
  * 品牌色三元组：强调色 + 强调色上的文字墨色 + 15% 洗色底。
  *
  * 派生规则（ui-baseline §1.3）：
- * - onBrand：按 YIQ（0.2126R + 0.7152G + 0.0722B，0-255 尺度）判定，
- *   ≥150 用黑墨（浅色 #182431 / 深色 #0D0D0D），否则白墨 #FFFFFF；
+ * - onBrand：按 WCAG 相对亮度比较黑墨与白墨，取对比度更高的一个
+ *   （黑墨浅色 #182431 / 深色 #0D0D0D，白墨 #FFFFFF）；
  * - brandSoft：accent 以 15% 透明度洗色。
  */
 data class BrandColors(val accent: Color, val onBrand: Color, val brandSoft: Color)
@@ -45,14 +46,6 @@ val LocalBrand: ProvidableCompositionLocal<BrandColors> = staticCompositionLocal
 fun rememberBrand(): BrandColors = LocalBrand.current
 
 // ---------------- 内部派生逻辑（同包内使用，不对外承诺） ----------------
-
-/** YIQ 黑墨阈值（0-255 尺度）。 */
-private const val YiqInkThreshold = 150f
-
-/** YIQ 各通道权重。 */
-private const val YiqRedWeight = 0.2126f
-private const val YiqGreenWeight = 0.7152f
-private const val YiqBlueWeight = 0.0722f
 
 /** brandSoft 洗色透明度（≈ 0x26 / 255）。 */
 private const val BrandSoftAlpha = 0.15f
@@ -84,17 +77,37 @@ internal fun accentPresetColor(preset: AccentPreset, darkTheme: Boolean): Color 
         ?: Color(0xFFC2410C)
 
 /**
- * 由强调色派生品牌色三元组（YIQ 选墨 + 15% 洗色底）。
+ * 在任意底色上选取高对比墨色（按 WCAG 相对亮度比较黑墨与白字）。
+ *
+ * 用于自定义强调色染色的按钮、顶栏文字按钮与选中芯片：这些位置无法依赖
+ * Material 的 `onPrimary` 槽位，硬编码白色在高亮度强调色上只有 1.9:1 左右。
+ *
+ * 早期用 YIQ 亮度阈值判定，在暗色 AZURE/SAKURA/ERROR 一类中低亮强调色上会误选白字
+ * （实测仅 2.65–2.80:1），改用真实 WCAG 对比度比较即可根治。
  */
-internal fun brandColorsOf(accent: Color, darkTheme: Boolean): BrandColors {
-    val yiq = YiqRedWeight * accent.red * 255f +
-        YiqGreenWeight * accent.green * 255f +
-        YiqBlueWeight * accent.blue * 255f
-    val onBrand = if (yiq >= YiqInkThreshold) {
-        if (darkTheme) InkOnBrandDark else InkOnBrandLight
+fun inkOnColor(background: Color, darkTheme: Boolean): Color {
+    val ink = if (darkTheme) InkOnBrandDark else InkOnBrandLight
+    return if (contrastRatio(background, ink) >= contrastRatio(background, Color.White)) {
+        ink
     } else {
         Color.White
     }
+}
+
+/** WCAG 2.x 对比度（1:1 ~ 21:1）。 */
+private fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    val lighter = maxOf(la, lb)
+    val darker = minOf(la, lb)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * 由强调色派生品牌色三元组（WCAG 选墨 + 15% 洗色底）。
+ */
+internal fun brandColorsOf(accent: Color, darkTheme: Boolean): BrandColors {
+    val onBrand = inkOnColor(accent, darkTheme)
     return BrandColors(
         accent = accent,
         onBrand = onBrand,

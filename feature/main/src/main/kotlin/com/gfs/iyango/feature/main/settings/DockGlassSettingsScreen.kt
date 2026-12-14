@@ -622,8 +622,8 @@ private fun DockGlassPreview(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PreviewSampleTile("高等数学 · A302", Color(0xFF3B82F6).copy(alpha = 0.72f), Modifier.weight(1f))
-                    PreviewSampleTile("程序设计 · 实验楼", Color(0xFF10B981).copy(alpha = 0.72f), Modifier.weight(1f))
+                    PreviewSampleTile("高等数学，A302", Color(0xFF3B82F6).copy(alpha = 0.72f), Modifier.weight(1f))
+                    PreviewSampleTile("程序设计，实验楼", Color(0xFF10B981).copy(alpha = 0.72f), Modifier.weight(1f))
                 }
                 Text(
                     text = "实时预览：调节下方参数可即时观察模糊、边缘折射与高光变化",
@@ -913,7 +913,7 @@ private fun GlassNumericField(
                     if (isError) {
                         "请输入 $minText ~ $maxText$unitSuffix 之间的有效数值"
                     } else {
-                        "当前项目默认 $defaultText$unitSuffix · 范围 $minText ~ $maxText"
+                        "当前项目默认 $defaultText$unitSuffix，范围 $minText ~ $maxText"
                     },
                 )
             },

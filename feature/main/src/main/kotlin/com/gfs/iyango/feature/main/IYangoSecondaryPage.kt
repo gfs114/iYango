@@ -40,6 +40,7 @@ import com.gfs.iyango.feature.main.classroom.ClassroomQueryScreen
 import com.gfs.iyango.feature.main.coursemanage.CourseManageScreen
 import com.gfs.iyango.feature.main.creditprogress.CreditProgressScreen
 import com.gfs.iyango.feature.main.editor.CourseEditorScreen
+import com.gfs.iyango.feature.main.exam.ExamListScreen
 import com.gfs.iyango.feature.main.export.ScheduleExportScreen
 import com.gfs.iyango.feature.main.importexport.AiImportScreen
 import com.gfs.iyango.feature.main.importexport.ImportExportScreen
@@ -48,9 +49,14 @@ import com.gfs.iyango.feature.main.mine.MineAppearanceScreen
 import com.gfs.iyango.feature.main.mine.MineCategory
 import com.gfs.iyango.feature.main.mine.MineCategoryScreen
 import com.gfs.iyango.feature.main.mine.MineDestination
+import com.gfs.iyango.feature.main.privacy.BiometricLockGate
+import com.gfs.iyango.feature.main.privacy.PrivacyScreen
+import com.gfs.iyango.feature.main.privacy.SecureWindowEffect
+import com.gfs.iyango.core.domain.PrivacyLockScope
 import com.gfs.iyango.feature.main.schedule.CourseRawScreen
 import com.gfs.iyango.feature.main.school.SchoolAccountScreen
 import com.gfs.iyango.feature.main.school.SchoolTimetableSyncScreen
+import com.gfs.iyango.feature.main.search.GlobalSearchScreen
 import com.gfs.iyango.feature.main.semester.SemesterManageScreen
 import com.gfs.iyango.feature.main.settings.DisplaySettingsScreen
 import com.gfs.iyango.feature.main.settings.FontAppearanceScreen
@@ -58,6 +64,7 @@ import com.gfs.iyango.feature.main.settings.LiquidGlassCategory
 import com.gfs.iyango.feature.main.settings.LiquidGlassSettingsScreen
 import com.gfs.iyango.feature.main.settings.ReminderCalendarScreen
 import com.gfs.iyango.feature.main.settings.SettingsBackupScreen
+import com.gfs.iyango.feature.main.settings.SystemEntriesScreen
 import com.gfs.iyango.feature.main.settings.WallpaperLayer
 import com.gfs.iyango.feature.main.settings.WallpaperScreen
 import com.gfs.iyango.feature.main.settings.toGlassPalette
@@ -172,11 +179,7 @@ private fun SecondaryRouteContent(
     var noticeMessage by remember { mutableStateOf<String?>(null) }
     val onNavigateMine = remember {
         { destination: MineDestination ->
-            if (destination == MineDestination.EXAMS) {
-                noticeMessage = "敬请期待"
-            } else {
-                openRoute(destination.route)
-            }
+            openRoute(destination.route)
         }
     }
 
@@ -188,10 +191,20 @@ private fun SecondaryRouteContent(
             onBack = onBack,
             onOpenSchool = { openRoute("school") },
         )
-        is SecondaryPageRoute.AiProviderDetail -> AiProviderDetailScreen(
-            profileId = route.profileId,
-            onBack = onBack,
-        )
+        is SecondaryPageRoute.AiProviderDetail -> {
+            SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+            BiometricLockGate(
+                scope = PrivacyLockScope.CREDENTIALS,
+                locked = appPreferences.biometricLockCredentials,
+                title = "AI 接口",
+                onBack = onBack,
+            ) {
+                AiProviderDetailScreen(
+                    profileId = route.profileId,
+                    onBack = onBack,
+                )
+            }
+        }
         is SecondaryPageRoute.Plain -> {
             val category = MineCategory.entries.firstOrNull { it.route == route.id }
             when {
@@ -239,16 +252,29 @@ private fun SecondaryRouteContent(
                     onAddCourse = { openRoute("editor?courseId=0") },
                     onEditCourse = { courseId -> openRoute("editor?courseId=$courseId") },
                 )
-                route.id == "school" -> SchoolAccountScreen(
-                    onBack = onBack,
-                    onOpenSync = { openRoute("schoolsync") },
-                )
+                route.id == "school" -> {
+                    SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                    BiometricLockGate(
+                        scope = PrivacyLockScope.CREDENTIALS,
+                        locked = appPreferences.biometricLockCredentials,
+                        title = "教务账号",
+                        onBack = onBack,
+                    ) {
+                        SchoolAccountScreen(
+                            onBack = onBack,
+                            onOpenSync = { openRoute("schoolsync") },
+                        )
+                    }
+                }
                 route.id == "schoolsync" -> SchoolTimetableSyncScreen(
                     onBack = onBack,
                     onOpenHistory = { openRoute("synchistory") },
                 )
                 route.id == "synchistory" -> SyncHistoryScreen(onBack = onBack)
-                route.id == "exams" -> ExamComingSoonScreen(onBack = onBack)
+                route.id == "exams" -> ExamListScreen(
+                    onBack = onBack,
+                    onOpenAiImport = { openRoute("aiimport") },
+                )
                 route.id == "timetable" -> TimetableManageScreen(
                     onBack = onBack,
                     onOpenSync = { openRoute("schoolsync") },
@@ -295,6 +321,12 @@ private fun SecondaryRouteContent(
                     onBack = onBack,
                 )
                 route.id == "reminder" -> ReminderCalendarScreen(onBack = onBack)
+                route.id == "privacy" -> PrivacyScreen(onBack = onBack)
+                route.id == "systementries" -> SystemEntriesScreen(onBack = onBack)
+                route.id == "globalsearch" -> GlobalSearchScreen(
+                    onBack = onBack,
+                    onOpenRoute = openRoute,
+                )
                 route.id == "importexport" -> ImportExportScreen(
                     onBack = onBack,
                     onOpenScheduleExport = { openRoute("scheduleexport") },
@@ -304,12 +336,22 @@ private fun SecondaryRouteContent(
                     onBack = onBack,
                     onOpenAiConfig = { openRoute("aiconfig") },
                 )
-                route.id == "aiconfig" -> AiConfigScreen(
-                    onBack = onBack,
-                    onOpenProviderDetail = { profileId ->
-                        openRoute(SecondaryPageRoute.AiProviderDetail(profileId).route)
-                    },
-                )
+                route.id == "aiconfig" -> {
+                    SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                    BiometricLockGate(
+                        scope = PrivacyLockScope.CREDENTIALS,
+                        locked = appPreferences.biometricLockCredentials,
+                        title = "AI 接口",
+                        onBack = onBack,
+                    ) {
+                        AiConfigScreen(
+                            onBack = onBack,
+                            onOpenProviderDetail = { profileId ->
+                                openRoute(SecondaryPageRoute.AiProviderDetail(profileId).route)
+                            },
+                        )
+                    }
+                }
                 route.id == "aiassistant" -> AiAssistantScreen(
                     onBack = onBack,
                     onOpenAiConfig = { openRoute("aiconfig") },
@@ -320,11 +362,31 @@ private fun SecondaryRouteContent(
                     wallpaperPath = wallpaperUi.activeGlobalWallpaperPath,
                     onBack = onBack,
                 )
-                route.id == "settingsbackup" -> SettingsBackupScreen(onBack = onBack)
-                route.id == "creditprogress" -> CreditProgressScreen(
-                    onBack = onBack,
-                    onOpenSchool = { openRoute("school") },
-                )
+                route.id == "settingsbackup" -> {
+                    SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                    BiometricLockGate(
+                        scope = PrivacyLockScope.CREDENTIALS,
+                        locked = appPreferences.biometricLockCredentials,
+                        title = "设置备份与重置",
+                        onBack = onBack,
+                    ) {
+                        SettingsBackupScreen(onBack = onBack)
+                    }
+                }
+                route.id == "creditprogress" -> {
+                    SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                    BiometricLockGate(
+                        scope = PrivacyLockScope.GRADES,
+                        locked = appPreferences.biometricLockGrades,
+                        title = "学分进度",
+                        onBack = onBack,
+                    ) {
+                        CreditProgressScreen(
+                            onBack = onBack,
+                            onOpenSchool = { openRoute("school") },
+                        )
+                    }
+                }
                 route.id == "about" -> AboutScreen(
                     onBack = onBack,
                     onOpenDockGlassDev = { openRoute("dockglass/dev") },
@@ -340,35 +402,6 @@ private fun SecondaryRouteContent(
                 // 白名单内未覆盖的兜底（理论上不可达：parse 保证只有已知路由）。
                 else -> Box(Modifier.fillMaxSize())
             }
-        }
-    }
-}
-
-@Composable
-private fun ExamComingSoonScreen(onBack: () -> Unit) {
-    GlassScaffold(
-        topBar = {
-            GlassTopBar(
-                title = "考试安排",
-                navigationIcon = {
-                    GlassTopBarIconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "敬请期待",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

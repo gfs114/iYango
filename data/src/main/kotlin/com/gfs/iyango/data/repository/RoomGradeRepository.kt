@@ -194,6 +194,7 @@ class RoomGradeRepository @Inject constructor(
         db.withTransaction {
             db.gradeRecordDao().deleteAccount(accountKey)
             db.gradeSnapshotDao().deleteAccount(accountKey)
+            db.pendingGradeNotificationDao().deleteAccount(accountKey)
         }
     }
 

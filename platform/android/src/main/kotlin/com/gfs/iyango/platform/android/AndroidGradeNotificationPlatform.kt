@@ -487,15 +487,21 @@ class AndroidGradeCheckScheduler @Inject constructor(
     private var powerReceiver: BroadcastReceiver? = null
 
     override fun scheduleNext(delayMillis: Long) {
-        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
-        val pending = pendingIntent(PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val triggerAt = clock.millis() + delayMillis.coerceAtLeast(MIN_DELAY_MILLIS)
-        runCatching {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        }
+        cancelLegacyAlarm()
+        CampusWorkScheduler.enqueueGradeCheck(
+            context = context,
+            delayMillis = delayMillis.coerceAtLeast(MIN_DELAY_MILLIS),
+            trigger = GradeCheckTrigger.BACKGROUND_PERIODIC,
+        )
     }
 
     override fun cancel() {
+        cancelLegacyAlarm()
+        CampusWorkScheduler.cancelGradeCheck(context)
+        setContextTriggersActive(false)
+    }
+
+    private fun cancelLegacyAlarm() {
         val alarm = context.getSystemService(AlarmManager::class.java)
         val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         val pending = PendingIntent.getBroadcast(
@@ -508,7 +514,6 @@ class AndroidGradeCheckScheduler @Inject constructor(
             alarm?.cancel(pending)
             pending.cancel()
         }
-        setContextTriggersActive(false)
     }
 
     override fun hasNetwork(): Boolean {
@@ -550,9 +555,11 @@ class AndroidGradeCheckScheduler @Inject constructor(
                         if (clock.millis() - wifiRegisteredAtMillis < INITIAL_WIFI_STICKY_GRACE_MS) {
                             return
                         }
-                        runCatching {
-                            appContext.sendBroadcast(checkIntent(appContext, GradeCheckTrigger.WIFI_CONNECTED))
-                        }
+                        CampusWorkScheduler.enqueueGradeCheck(
+                            context = appContext,
+                            delayMillis = 0L,
+                            trigger = GradeCheckTrigger.WIFI_CONNECTED,
+                        )
                     }
                 }
                 val request = NetworkRequest.Builder()
@@ -568,9 +575,11 @@ class AndroidGradeCheckScheduler @Inject constructor(
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context, intent: Intent) {
                     if (intent.action != Intent.ACTION_POWER_CONNECTED) return
-                    runCatching {
-                        appContext.sendBroadcast(checkIntent(appContext, GradeCheckTrigger.POWER_CONNECTED))
-                    }
+                    CampusWorkScheduler.enqueueGradeCheck(
+                        context = appContext,
+                        delayMillis = 0L,
+                        trigger = GradeCheckTrigger.POWER_CONNECTED,
+                    )
                 }
             }
             runCatching {
@@ -610,12 +619,9 @@ class AndroidGradeCheckScheduler @Inject constructor(
     }
 }
 
-/** 后台周期与场景顺手检查广播接收器。 */
+/** 历史版本遗留闹钟兼容入口：收到残留 Alarm 后直接转交 WorkManager，杜绝广播超时。 */
 @AndroidEntryPoint
 class GradeCheckReceiver : BroadcastReceiver() {
-
-    @Inject
-    lateinit var gradeMonitorCoordinator: GradeMonitorCoordinatorPort
 
     override fun onReceive(context: Context, intent: Intent) {
         val raw = intent.getStringExtra(AndroidGradeCheckScheduler.EXTRA_TRIGGER)
@@ -624,15 +630,10 @@ class GradeCheckReceiver : BroadcastReceiver() {
             GradeCheckTrigger.POWER_CONNECTED -> GradeCheckTrigger.POWER_CONNECTED
             else -> GradeCheckTrigger.BACKGROUND_PERIODIC
         }
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                runCatching {
-                    gradeMonitorCoordinator.checkOnTrigger(trigger)
-                }
-            } finally {
-                pending.finish()
-            }
-        }
+        CampusWorkScheduler.enqueueGradeCheck(
+            context = context,
+            delayMillis = 0L,
+            trigger = trigger,
+        )
     }
 }

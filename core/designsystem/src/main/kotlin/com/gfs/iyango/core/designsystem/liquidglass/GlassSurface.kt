@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.dp
+import com.gfs.iyango.core.designsystem.theme.inkOnColor
 import com.gfs.iyango.core.designsystem.tokens.Dimens
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -133,7 +134,8 @@ fun GlassSurface(
     val tier = rememberGlassTier()
     val tint = materialTint(spec, isLight, if (backdrop == null) GlassTier.BASIC else tier)
     val defaultContentColor = if (tintColor.isSpecified) {
-        Color.White
+        // 着色玻璃按强调色实测对比度选墨，避免高亮强调色上白字只有 2.x:1。
+        inkOnColor(tintColor, darkTheme = !isLight)
     } else {
         MaterialTheme.colorScheme.onSurface
     }

@@ -43,7 +43,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -83,6 +85,9 @@ class AndroidVoicePlatform @Inject constructor(
     private var activeSystemTts: TextToSpeech? = null
     private var activePcmSession: AiPcmPlayerSession? = null
     private var activeFocusRequest: AudioFocusRequest? = null
+    /** 播放/识别会话的中断回调：被外部停止时立即唤醒挂起的协程，避免永久挂起。 */
+    private var activePlaybackAbort: ((Throwable) -> Unit)? = null
+    private var activeRecognitionAbort: ((Throwable) -> Unit)? = null
 
     override fun isSystemAsrAvailable(): Boolean =
         runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
@@ -119,6 +124,8 @@ class AndroidVoicePlatform @Inject constructor(
                         @Suppress("DEPRECATION")
                         MediaRecorder()
                     }
+                    // 先登记再配置：prepare/start 抛异常时由 cleanup 兜底 release，避免原生句柄泄漏。
+                    mediaRecorder = recorder
                     recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
                     recorder.setOutputFormat(MediaRecorder.OutputFormat.OGG)
                     recorder.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
@@ -137,7 +144,6 @@ class AndroidVoicePlatform @Inject constructor(
                     }
                     recorder.prepare()
                     recorder.start()
-                    mediaRecorder = recorder
                     mediaOutputFile = file
                 } else {
                     val minBuf = AudioRecord.getMinBufferSize(
@@ -158,12 +164,14 @@ class AndroidVoicePlatform @Inject constructor(
                     }
                     val bufferOut = ByteArrayOutputStream()
                     wavPcmStream = bufferOut
+                    // 先登记再启动：startRecording 抛异常时同样由 cleanup 释放。
                     audioRecord = recorder
                     recorder.startRecording()
                     audioRecordJob = ioScope.launch {
                         val buf = ByteArray(minBuf)
                         while (isActive) {
                             val read = recorder.read(buf, 0, buf.size)
+                            if (read < 0) break
                             if (read > 0) {
                                 latestAudioRms.set(computePcm16Rms(buf, read))
                                 synchronized(bufferOut) {
@@ -243,15 +251,8 @@ class AndroidVoicePlatform @Inject constructor(
                 )
             }
 
-            val pcmRec = audioRecord
-            val pcmStream = wavPcmStream
-            audioRecordJob?.cancel()
-            audioRecordJob = null
-            audioRecord = null
-            wavPcmStream = null
-            if (pcmRec != null && pcmStream != null) {
-                runCatching { pcmRec.stop() }
-                runCatching { pcmRec.release() }
+            val pcmStream = releasePcmRecorder()
+            if (pcmStream != null) {
                 val pcmBytes = synchronized(pcmStream) { pcmStream.toByteArray() }
                 if (pcmBytes.isEmpty()) {
                     return@withContext Result.failure(IOException("未录到有效音频"))
@@ -356,7 +357,9 @@ class AndroidVoicePlatform @Inject constructor(
                         runCatching { recognizer.destroy() }
                         if (activeSpeechRecognizer === recognizer) activeSpeechRecognizer = null
                     }
+                    if (activeRecognitionAbort != null) activeRecognitionAbort = null
                 }
+                activeRecognitionAbort = { error -> finishFailure(error) }
                 recognizer.startListening(intent)
             }
             Result.success(recognized)
@@ -368,6 +371,11 @@ class AndroidVoicePlatform @Inject constructor(
     }
 
     override fun cancelSystemRecognition() {
+        // 不销毁原生对象就返回会让 recognizeWithSystem 永久挂起，先唤醒协程。
+        activeRecognitionAbort?.let { abort ->
+            runCatching { abort(IOException("语音识别已取消")) }
+        }
+        activeRecognitionAbort = null
         ioScope.launch(Dispatchers.Main.immediate) {
             activeSpeechRecognizer?.let { rec ->
                 runCatching { rec.cancel() }
@@ -393,6 +401,7 @@ class AndroidVoicePlatform @Inject constructor(
 
                 fun cleanupAndFinish(error: Throwable? = null) {
                     if (done.compareAndSet(false, true)) {
+                        if (activePlaybackAbort != null) activePlaybackAbort = null
                         runCatching {
                             if (player.isPlaying) player.stop()
                         }
@@ -408,18 +417,24 @@ class AndroidVoicePlatform @Inject constructor(
                     }
                 }
 
-                player.setAudioAttributes(speechAudioAttributes())
-                player.setDataSource(tempFile.absolutePath)
+                activePlaybackAbort = { error -> cleanupAndFinish(error) }
                 player.setOnCompletionListener { cleanupAndFinish() }
                 player.setOnErrorListener { _, what, extra ->
                     cleanupAndFinish(IOException("音频播放失败（$what/$extra）"))
                     true
                 }
                 continuation.invokeOnCancellation { cleanupAndFinish() }
-                player.prepare()
-                player.start()
-                if (rate != 1.0f) {
-                    runCatching { player.playbackParams = player.playbackParams.setSpeed(rate) }
+                // prepare/start 抛异常时协程会直接崩掉，MediaPlayer 与焦点都留不释放，必须自己兜住。
+                try {
+                    player.setAudioAttributes(speechAudioAttributes())
+                    player.setDataSource(tempFile.absolutePath)
+                    player.prepare()
+                    player.start()
+                    if (rate != 1.0f) {
+                        runCatching { player.playbackParams = player.playbackParams.setSpeed(rate) }
+                    }
+                } catch (error: Exception) {
+                    cleanupAndFinish(IOException("音频准备失败：${error.message}", error))
                 }
             }
             Result.success(Unit)
@@ -447,6 +462,7 @@ class AndroidVoicePlatform @Inject constructor(
 
                 fun cleanup(error: Throwable? = null) {
                     if (done.compareAndSet(false, true)) {
+                        if (activePlaybackAbort != null) activePlaybackAbort = null
                         tts?.let { engine ->
                             runCatching { engine.stop() }
                             runCatching { engine.shutdown() }
@@ -494,6 +510,7 @@ class AndroidVoicePlatform @Inject constructor(
                     }
                 }
                 activeSystemTts = tts
+                activePlaybackAbort = { error -> cleanup(error) }
                 continuation.invokeOnCancellation { cleanup() }
             }
             Result.success(Unit)
@@ -552,6 +569,9 @@ class AndroidVoicePlatform @Inject constructor(
     }
 
     override fun stopAllPlayback() {
+        // 先唤醒挂起的播放协程（音频焦点丢失等场景），再由其自行释放原生对象。
+        activePlaybackAbort?.let { abort -> runCatching { abort(IOException("播放已中断")) } }
+        activePlaybackAbort = null
         activeMediaPlayer?.let { p ->
             runCatching { if (p.isPlaying) p.stop() }
             runCatching { p.release() }
@@ -581,7 +601,13 @@ class AndroidVoicePlatform @Inject constructor(
         runCatching { context.startActivity(intent) }
     }
 
-    private fun cleanupRecordingResources() {
+    /**
+     * 释放录音资源，必须整段在 [NonCancellable] 里跑：
+     *
+     * 调用方几乎都是取消路径，若继承已取消的上下文，`cancelAndJoin()` 会立刻抛
+     * CancellationException 跳过下面的 `release()`，AudioRecord 的 native 句柄就泄漏了。
+     */
+    private suspend fun cleanupRecordingResources(): Unit = withContext(NonCancellable) {
         maxDurationJob?.cancel()
         maxDurationJob = null
         vadJob?.cancel()
@@ -596,14 +622,25 @@ class AndroidVoicePlatform @Inject constructor(
             runCatching { file.delete() }
             mediaOutputFile = null
         }
-        audioRecordJob?.cancel()
+        releasePcmRecorder()
+        Unit
+    }
+
+    private suspend fun releasePcmRecorder(): ByteArrayOutputStream? = withContext(NonCancellable) {
+        val recorder = audioRecord
+        val reader = audioRecordJob
+        val pcmStream = wavPcmStream
+        audioRecord = null
         audioRecordJob = null
-        audioRecord?.let { rec ->
-            runCatching { rec.stop() }
-            runCatching { rec.release() }
-            audioRecord = null
-        }
         wavPcmStream = null
+        try {
+            // 先停止原生读，再等待读线程退出。
+            recorder?.let { runCatching { it.stop() } }
+            reader?.cancelAndJoin()
+        } finally {
+            recorder?.let { runCatching { it.release() } }
+        }
+        pcmStream
     }
 
     private fun speechAudioAttributes(): AudioAttributes = AudioAttributes.Builder()

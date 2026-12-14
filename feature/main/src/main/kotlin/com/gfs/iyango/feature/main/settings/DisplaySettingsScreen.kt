@@ -491,7 +491,7 @@ private fun ScopeSection(
             LiquidFilterChip(
                 selected = perTimetable,
                 onClick = { onChange(true) },
-                label = { Text(if (hasOverride) "仅 $timetableName · 已覆盖" else "仅 $timetableName") },
+                label = { Text(if (hasOverride) "仅 $timetableName，已覆盖" else "仅 $timetableName") },
             )
         }
     }

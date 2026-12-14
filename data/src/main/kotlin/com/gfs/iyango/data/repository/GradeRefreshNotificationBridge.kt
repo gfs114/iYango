@@ -1,62 +1,114 @@
 package com.gfs.iyango.data.repository
 
+import com.gfs.iyango.core.domain.GradeChangeDetector
+import com.gfs.iyango.core.domain.GradeChangeItem
+import com.gfs.iyango.core.domain.GradeChangeKind
+import com.gfs.iyango.core.domain.GradeChangeNotificationPayload
+import com.gfs.iyango.core.domain.GradeGpaDeltaSummary
 import com.gfs.iyango.core.model.GradeRecord
-import java.util.concurrent.atomic.AtomicLong
+import com.gfs.iyango.data.db.IYangoDatabase
+import com.gfs.iyango.data.db.PendingGradeNotificationEntity
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
-/** 单次成绩刷新写库前后的精确快照差集，专供出分通知协调器消费。 */
-data class GradeSyncDeltaSnapshot(
-    val seq: Long,
-    val accountKey: String,
-    val partition: String,
-    val hadBaseline: Boolean,
-    val previousRecords: List<GradeRecord>,
-    val newRecords: List<GradeRecord>,
-)
-
-/**
- * [GradeRefreshHandler] 与 [DefaultGradeMonitorCoordinator] 间的无依赖内存桥接。
- *
- * 将“写库前快照 + 本轮拉取结果”按单调递增序号保存在进程内存中，避免协调器与刷新执行器
- * 互相引用形成 Hilt 循环依赖。
- */
+/** 将监控期间发现的成绩变化与快照一并提交。确认通知发出后才移除待发送记录。 */
 @Singleton
-class GradeRefreshNotificationBridge @Inject constructor() {
+class GradeRefreshNotificationBridge @Inject constructor(db: IYangoDatabase) {
+    private val dao = db.pendingGradeNotificationDao()
+    private val checks = ConcurrentHashMap.newKeySet<Pair<String, String>>()
 
-    private val seqGenerator = AtomicLong(0L)
-    private val lock = Any()
-    private var latest: GradeSyncDeltaSnapshot? = null
-
-    fun currentSeq(): Long = seqGenerator.get()
-
-    fun recordCompletedSync(
-        accountKey: String,
-        partition: String,
-        hadBaseline: Boolean,
-        previousRecords: List<GradeRecord>,
-        newRecords: List<GradeRecord>,
-    ): Long {
-        val nextSeq = seqGenerator.incrementAndGet()
-        synchronized(lock) {
-            latest = GradeSyncDeltaSnapshot(
-                seq = nextSeq,
-                accountKey = accountKey,
-                partition = partition,
-                hadBaseline = hadBaseline,
-                previousRecords = previousRecords,
-                newRecords = newRecords,
-            )
+    suspend fun <T> duringCheck(accountKey: String, partition: String, block: suspend () -> T): T {
+        val key = accountKey to partition
+        checks.add(key)
+        try {
+            return block()
+        } finally {
+            checks.remove(key)
         }
-        return nextSeq
     }
 
-    /** 仅当存在比 [afterSeq] 新的记录且账号匹配时取出（一次性消费）。 */
-    fun consumeIfNewer(afterSeq: Long, accountKey: String): GradeSyncDeltaSnapshot? =
-        synchronized(lock) {
-            val current = latest ?: return null
-            if (current.seq <= afterSeq || current.accountKey != accountKey) return null
-            latest = null
-            current
+    fun isChecking(accountKey: String, partition: String): Boolean = (accountKey to partition) in checks
+
+    suspend fun enqueue(payload: GradeChangeNotificationPayload) {
+        val stored = StoredNotice(
+            partition = payload.partition,
+            items = payload.items.map { item ->
+                StoredItem(
+                    stableKey = item.record.stableKey,
+                    semester = item.record.semester,
+                    name = item.record.courseName,
+                    score = item.record.scoreText,
+                    kind = item.kind,
+                    previousScore = item.previousScoreText,
+                    dedupeKey = item.dedupeKey,
+                )
+            },
+            gpa = payload.gpaSummary?.let {
+                StoredGpa(it.semester, it.beforeTermGpa, it.afterTermGpa, it.deltaTermGpa, it.afterCumulativeGpa)
+            },
+        )
+        dao.insert(PendingGradeNotificationEntity(payload.accountKey, Json.encodeToString(stored)))
+    }
+
+    suspend fun pending(accountKey: String, notifiedKeys: Set<String>): Pending? {
+        val rows = dao.getPending(accountKey)
+        val last = rows.lastOrNull() ?: return null
+        val notices = rows.map { Json.decodeFromString<StoredNotice>(it.payloadJson) }
+        val items = notices.flatMap { it.items }
+            .associateBy { it.stableKey }.values
+            .filter { it.dedupeKey !in notifiedKeys }
+            .map { item ->
+                GradeChangeItem(
+                    record = GradeRecord(
+                        schoolRecordId = item.stableKey,
+                        semester = item.semester,
+                        courseName = item.name,
+                        scoreText = item.score,
+                    ),
+                    kind = item.kind,
+                    previousScoreText = item.previousScore,
+                    dedupeKey = item.dedupeKey,
+                )
+            }
+        val latest = notices.last()
+        val payload = if (items.isEmpty()) null else {
+            GradeChangeDetector.notificationPayload(
+                accountKey, latest.partition, items,
+                latest.gpa?.let {
+                    GradeGpaDeltaSummary(it.semester, it.beforeTerm, it.afterTerm, it.delta, it.cumulative)
+                },
+            )
         }
+        return Pending(last.id, payload)
+    }
+
+    suspend fun acknowledge(accountKey: String, throughId: Long) = dao.acknowledge(accountKey, throughId)
+
+    data class Pending(val throughId: Long, val payload: GradeChangeNotificationPayload?)
+
+    @Serializable
+    private data class StoredNotice(val partition: String, val items: List<StoredItem>, val gpa: StoredGpa?)
+
+    @Serializable
+    private data class StoredItem(
+        val stableKey: String,
+        val semester: String,
+        val name: String,
+        val score: String,
+        val kind: GradeChangeKind,
+        val previousScore: String,
+        val dedupeKey: String,
+    )
+
+    @Serializable
+    private data class StoredGpa(
+        val semester: String,
+        val beforeTerm: Double?,
+        val afterTerm: Double?,
+        val delta: Double?,
+        val cumulative: Double?,
+    )
 }

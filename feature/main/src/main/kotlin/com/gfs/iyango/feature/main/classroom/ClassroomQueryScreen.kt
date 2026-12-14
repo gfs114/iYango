@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -515,7 +516,8 @@ private fun FilterCard(
                         val pinned = state.isCurrentBuildingPinned
                         IconButton(
                             onClick = onTogglePinCurrent,
-                            modifier = Modifier.size(28.dp),
+                            // 触控热区必须先补齐再定视觉尺寸，否则 48dp 最小热区会被 size(28dp) 压回去。
+                            modifier = Modifier.minimumInteractiveComponentSize().size(28.dp),
                         ) {
                             Icon(
                                 Icons.Filled.Star,

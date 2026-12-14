@@ -82,6 +82,7 @@ import com.gfs.iyango.core.model.Exam
 import com.gfs.iyango.core.model.ExamSource
 import com.gfs.iyango.core.model.ExamStatus
 import com.gfs.iyango.core.model.ExamValidator
+import com.gfs.iyango.feature.main.ai.AiRobotIcon
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -94,6 +95,7 @@ import java.time.ZoneId
 @Composable
 fun ExamListScreen(
     onBack: () -> Unit,
+    onOpenAiImport: (() -> Unit)? = null,
     viewModel: ExamListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -113,13 +115,18 @@ fun ExamListScreen(
     GlassScaffold(
         topBar = {
             GlassTopBar(
-                title = "考试与倒计时",
+                title = "考试与作业",
                 navigationIcon = {
                     GlassTopBarIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
+                    if (onOpenAiImport != null) {
+                        GlassTopBarIconButton(onClick = onOpenAiImport) {
+                            Icon(AiRobotIcon, contentDescription = "AI 拍图导入")
+                        }
+                    }
                     GlassTopBarIconButton(onClick = { editing = newExam(state.now.toLocalDate()) }) {
                         Icon(Icons.Filled.Add, contentDescription = "新增倒计时")
                     }

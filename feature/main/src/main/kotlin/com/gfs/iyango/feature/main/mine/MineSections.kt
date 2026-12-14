@@ -46,10 +46,12 @@ enum class MineDestination(val route: String, val title: String, val summary: St
     WALLPAPER("wallpaper", "壁纸与背景", "设置背景图片与显示效果"),
     FONT("font", "字体与可读性", "自定义 TTF/OTF 字体、字号缩放与灰字增强"),
     LIQUID_GLASS("liquidglass", "液态玻璃", "分类调节导航栏、卡片、控件、弹窗与底部栏的液态玻璃参数"),
+    SYSTEM_ENTRIES("systementries", "小组件与快捷磁贴", "一键固定桌面小组件与系统下拉快捷磁贴"),
     IMPORT_EXPORT("importexport", "导入导出", "导入课表 AI 拍图导入 导出文件或图片"),
     AI_ASSISTANT("aiassistant", "AI 助理", "查课表 算均绩 找空教室 调课"),
     BACKUP("settingsbackup", "设置备份与重置", "备份、恢复或重置应用设置"),
     REMINDER("reminder", "提醒与日历", "课程提醒、灵动岛与系统日历"),
+    PRIVACY("privacy", "隐私与安全", "生物识别锁、敏感页防截屏与系统助手权限"),
     ABOUT("about", "关于与反馈", "应用信息与问题反馈"),
 }
 
@@ -64,7 +66,7 @@ enum class MineCategory(
     SCHOOL("mine/school", "教务服务", "账号 教室查询 同步记录",
         listOf(MineDestination.SCHOOL, MineDestination.CLASSROOM, MineDestination.HISTORY)),
     APPEARANCE("mine/appearance", "外观与布局", "主题 壁纸 字体 启动设置",
-        listOf(MineDestination.HOME, MineDestination.DISPLAY, MineDestination.WALLPAPER, MineDestination.FONT, MineDestination.LIQUID_GLASS)),
+        listOf(MineDestination.HOME, MineDestination.DISPLAY, MineDestination.WALLPAPER, MineDestination.FONT, MineDestination.LIQUID_GLASS, MineDestination.SYSTEM_ENTRIES)),
     DATA("mine/data", "数据与备份", "课表导入导出 设置备份与恢复",
         listOf(MineDestination.IMPORT_EXPORT, MineDestination.BACKUP)),
 }
@@ -80,7 +82,8 @@ internal val MineDestination.icon: ImageVector get() = when (this) {
     MineDestination.SCHOOL -> Icons.Filled.Person
     MineDestination.CLASSROOM -> Icons.Filled.Search
     MineDestination.HISTORY, MineDestination.IMPORT_EXPORT -> Icons.Filled.Refresh
-    MineDestination.HOME, MineDestination.DISPLAY, MineDestination.FONT, MineDestination.LIQUID_GLASS, MineDestination.BACKUP -> Icons.Filled.Settings
+    MineDestination.HOME, MineDestination.DISPLAY, MineDestination.FONT, MineDestination.LIQUID_GLASS, MineDestination.SYSTEM_ENTRIES, MineDestination.BACKUP -> Icons.Filled.Settings
+    MineDestination.PRIVACY -> Icons.Filled.Lock
     MineDestination.AI_ASSISTANT -> AiRobotIcon
     MineDestination.WALLPAPER, MineDestination.SEMESTER_SUMMARY -> Icons.Filled.Star
     MineDestination.ABOUT -> Icons.Filled.Info

@@ -261,6 +261,7 @@ internal fun CreditProgressPageLayout(
                 items(
                     items = state.actionablePendingCourses,
                     key = { "pending:${it.groupKey}" },
+                    contentType = { "pending-course" },
                 ) { group ->
                     PendingCourseCard(
                         group = group,

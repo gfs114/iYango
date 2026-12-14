@@ -69,4 +69,15 @@ object AppAppearanceSnapshot {
         globalWallpaperPath = light
         globalWallpaperPathDark = dark
     }
+
+    /** 重置设置时立即清除进程内外观，避免新 Activity 继续读取旧快照。 */
+    fun reset() {
+        themeSettings = ThemeSettings()
+        appPreferences = AppPreferences()
+        customFontPath = null
+        globalWallpaperPath = null
+        globalWallpaperPathDark = null
+        preferencesReady = false
+        themeSettingsReady = false
+    }
 }

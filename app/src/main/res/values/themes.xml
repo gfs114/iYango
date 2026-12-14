@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Compose 应用宿主主题：仅提供窗口底色，视觉由 Compose 主题接管。 -->
-    <style name="Base.Theme.IYango" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">@android:color/transparent</item>
-    </style>
+    <!-- Compose 应用宿主主题：仅提供窗口底色，视觉由 Compose 主题接管。
+         Android 15+ 已由 enableEdgeToEdge() 接管系统栏，android:statusBarColor 在此版本被废弃，
+         故不再声明，避免构建期废弃告警与无效属性。 -->
+    <style name="Base.Theme.IYango" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="Theme.IYango" parent="Base.Theme.IYango" />
 

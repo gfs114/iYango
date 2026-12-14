@@ -1,6 +1,7 @@
 package com.gfs.iyango.data.repository
 
 import androidx.room.withTransaction
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.CourseRawStorePort
 import com.gfs.iyango.core.domain.ScheduleDefaults
 import com.gfs.iyango.core.domain.SchoolCredentialStore
@@ -265,7 +266,7 @@ class RoomSchoolTimetableRepository @Inject constructor(
         if (preview.courses.any { it.course.sourceKey.isEmpty() }) {
             return SchoolSyncCommitResult.Failed("课表安排缺少稳定标识，请重新获取")
         }
-        val semesterStart = runCatching { LocalDate.parse(startDate) }.getOrNull()
+        val semesterStart = runSuspendCatching { LocalDate.parse(startDate) }.getOrNull()
             ?: return SchoolSyncCommitResult.Failed("开学日期格式应为 yyyy-MM-dd")
         if (totalWeeks !in 1..30) {
             return SchoolSyncCommitResult.Failed("总周数应在 1–30 之间")
@@ -404,7 +405,7 @@ class RoomSchoolTimetableRepository @Inject constructor(
         if (commitResult is SchoolSyncCommitResult.Success) {
             val rawHtml = preparedRawHtml.remove("${preview.connectionId}|${preview.termValue}|${preview.fetchedAt}")
             if (!rawHtml.isNullOrBlank()) {
-                runCatching {
+                runSuspendCatching {
                     courseRawStore.saveHtml(
                         timetableId = commitResult.summary.timetableId,
                         html = rawHtml,
@@ -756,6 +757,7 @@ class RoomSchoolTimetableRepository @Inject constructor(
         val baseRows = existing.filter { (it.overrideOfId ?: 0L) == 0L }
         val overrideRows = existing.filter { (it.overrideOfId ?: 0L) > 0L }
         val referenced = overrideRows.mapNotNull { it.overrideOfId }.toSet()
+        val adjustmentAnchors = db.occurrenceAdjustmentDao().getByTimetable(timetableId)
         val schoolRows = baseRows.filter { it.sourceKey.isNotEmpty() }
         val localKept = baseRows.count { it.sourceKey.isEmpty() }
         val byKey = schoolRows.groupBy { it.sourceKey }
@@ -783,6 +785,9 @@ class RoomSchoolTimetableRepository @Inject constructor(
                 }
                 disabled++
             } else {
+                adjustmentAnchors.filter { it.sourceCourseId == row.id }.forEach { anchor ->
+                    db.occurrenceAdjustmentDao().deleteAnchor(timetableId, row.id, anchor.sourceDate)
+                }
                 db.courseDao().deleteById(row.id)
                 removed++
             }
@@ -941,7 +946,7 @@ class RoomSchoolTimetableRepository @Inject constructor(
 
     private fun parseSnapshot(json: String?): List<SnapshotCourse>? {
         if (json.isNullOrBlank()) return null
-        return runCatching {
+        return runSuspendCatching {
             JSON.decodeFromString<SnapshotDocument>(json).courses
         }.getOrNull()
     }

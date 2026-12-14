@@ -1,3 +1,9 @@
+import java.io.File
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
@@ -23,9 +29,18 @@ kotlin {
     }
 }
 
-// Room schema 导出（P1-05 / P2-13 迁移基线）。
+// 使用相对路径敏感性参与构建缓存，避免跨 OS 的绝对路径直接作为缓存键。
+class RoomSchemaArgumentProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val schemaDir: File,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf("room.schemaLocation=${schemaDir.absolutePath}")
+}
+
 ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+    arg(RoomSchemaArgumentProvider(File("$projectDir/schemas")))
 }
 
 dependencies {

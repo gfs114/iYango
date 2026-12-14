@@ -5,6 +5,21 @@ import androidx.room.Insert
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+@Dao
+interface PendingGradeNotificationDao {
+    @Insert
+    suspend fun insert(entry: PendingGradeNotificationEntity)
+
+    @Query("SELECT * FROM grade_notification_pending WHERE accountKey = :accountKey ORDER BY id")
+    suspend fun getPending(accountKey: String): List<PendingGradeNotificationEntity>
+
+    @Query("DELETE FROM grade_notification_pending WHERE accountKey = :accountKey AND id <= :throughId")
+    suspend fun acknowledge(accountKey: String, throughId: Long)
+
+    @Query("DELETE FROM grade_notification_pending WHERE accountKey = :accountKey")
+    suspend fun deleteAccount(accountKey: String)
+}
+
 /** 成绩快照 DAO。 */
 @Dao
 interface GradeSnapshotDao {

@@ -19,6 +19,7 @@ import com.gfs.iyango.core.model.WidgetLayout
     indices = [
         Index(value = ["kind", "occurrenceId", "ownerId"], unique = true),
         Index(value = ["kind", "ownerId"]),
+        Index(value = ["ownerId"]),
     ],
 )
 data class SystemMappingEntity(
@@ -81,7 +82,7 @@ data class WidgetConfigEntity(
  */
 @Entity(
     tableName = "classroom_cache",
-    indices = [Index(value = ["connectionId", "termValue"])],
+    indices = [Index(value = ["connectionId", "termValue", "kind"])],
 )
 data class ClassroomCacheEntity(
     @PrimaryKey val cacheKey: String,

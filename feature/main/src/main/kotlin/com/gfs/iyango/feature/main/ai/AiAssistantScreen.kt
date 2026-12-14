@@ -18,6 +18,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,16 +39,24 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,6 +71,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -69,9 +84,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,7 +100,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,6 +130,7 @@ import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidOutlinedButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidOutlinedTextField
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
+import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.domain.AiChatRole
 import com.gfs.iyango.core.domain.AiChatSessionSummary
@@ -445,6 +468,7 @@ fun AiAssistantScreen(
         },
         onToolTraceClick = { trace -> navigateForToolTrace(context, trace.toolName, onOpenRoute) },
         onOpenSourceUrl = { url -> openSafeExternalUrl(context, url) },
+        onPasteImages = viewModel::addImages,
     )
 
     editingMessage?.let { target ->
@@ -566,11 +590,13 @@ internal fun AiAssistantContent(
     onOpenVoiceChat: (() -> Unit)? = null,
     onToolTraceClick: (com.gfs.iyango.core.domain.AssistantToolTrace) -> Unit = {},
     onOpenSourceUrl: (String) -> Unit = {},
+    onPasteImages: (List<AiImagePayload>, Int) -> Unit = { _, _ -> },
 ) {
-    val listState = rememberLazyListState()
+    val listState = key(activeSessionId) { rememberLazyListState() }
     var showProfileSheet by remember { mutableStateOf(false) }
     var showSessionSheet by remember { mutableStateOf(false) }
     var showPreferencesSheet by remember { mutableStateOf(false) }
+    var showTopBarMenu by remember { mutableStateOf(false) }
     var showShortcutManagerSheet by remember { mutableStateOf(false) }
     var renamingSession by remember { mutableStateOf<AiChatSessionSummary?>(null) }
     val capabilities = remember(config) { AiProviderCapabilities.from(config) }
@@ -578,11 +604,8 @@ internal fun AiAssistantContent(
         messages.lastOrNull { it.role == AiChatRole.ASSISTANT && !it.isError }?.id
     }
 
-    LaunchedEffect(messages.size, sending, streamingText.length, streamingReasoning.length) {
-        val total = messages.size + if (sending) 1 else 0
-        if (total > 0) {
-            listState.animateScrollToItem(total - 1)
-        }
+    LaunchedEffect(sending) {
+        if (sending) listState.scrollToItem(0)
     }
 
     GlassScaffold(
@@ -609,15 +632,40 @@ internal fun AiAssistantContent(
                         GlassTopBarIconButton(onClick = onNewSession) {
                             Icon(Icons.Filled.Add, contentDescription = "新对话")
                         }
-                        GlassTopBarIconButton(onClick = onClearConversation) {
-                            Icon(Icons.Filled.Delete, contentDescription = "清空对话")
+                    }
+                    // 次要入口收纳进溢出菜单，避免窄屏挤掉标题。
+                    Box {
+                        GlassTopBarIconButton(onClick = { showTopBarMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多操作")
                         }
-                    }
-                    GlassTopBarIconButton(onClick = { showPreferencesSheet = true }) {
-                        Icon(AiTuneIcon, contentDescription = "助理偏好")
-                    }
-                    GlassTopBarIconButton(onClick = onOpenAiConfig) {
-                        Icon(Icons.Filled.Settings, contentDescription = "AI 接口")
+                        DropdownMenu(
+                            expanded = showTopBarMenu,
+                            onDismissRequest = { showTopBarMenu = false },
+                        ) {
+                            if (messages.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("清空对话") },
+                                    onClick = {
+                                        showTopBarMenu = false
+                                        onClearConversation()
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("助理偏好") },
+                                onClick = {
+                                    showTopBarMenu = false
+                                    showPreferencesSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("AI 接口") },
+                                onClick = {
+                                    showTopBarMenu = false
+                                    onOpenAiConfig()
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -626,9 +674,16 @@ internal fun AiAssistantContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
-                .imePadding()
-                .navigationBarsPadding(),
+                // 横向安全区由 Scaffold 内边距提供；底部取导航栏与输入法二者的并集，且只吃底部，
+                // 否则横屏三键导航会把左右安全区再叠一次，出现双倍留白。
+                .padding(
+                    top = innerPadding.calculateTopPadding(),
+                    start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
+                    end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                )
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom),
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -750,6 +805,7 @@ internal fun AiAssistantContent(
                 } else {
                     LazyColumn(
                         state = listState,
+                        reverseLayout = true,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -757,7 +813,28 @@ internal fun AiAssistantContent(
                         contentPadding = PaddingValues(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        itemsIndexed(messages, key = { _, it -> it.id }) { _, item ->
+                        if (sending) {
+                            item(key = "sending_indicator") {
+                                if (streamingText.isNotEmpty() || streamingReasoning.isNotEmpty()) {
+                                    AssistantStreamingBubble(
+                                        text = streamingText,
+                                        reasoning = streamingReasoning,
+                                        progressLabel = progressLabel,
+                                        onCancel = onCancelSending,
+                                    )
+                                } else {
+                                    AssistantLoadingRow(
+                                        label = progressLabel.ifBlank { "处理中" },
+                                        onCancel = onCancelSending,
+                                    )
+                                }
+                            }
+                        }
+                        itemsIndexed(
+                            items = messages.asReversed(),
+                            key = { _, it -> it.id },
+                            contentType = { _, it -> it.role.name },
+                        ) { _, item ->
                             AssistantMessageRow(
                                 item = item,
                                 isLastAssistant = item.id == lastAssistantId,
@@ -775,23 +852,6 @@ internal fun AiAssistantContent(
                                 onToolTraceClick = onToolTraceClick,
                                 onOpenSourceUrl = onOpenSourceUrl,
                             )
-                        }
-                        if (sending) {
-                            item(key = "sending_indicator") {
-                                if (streamingText.isNotEmpty() || streamingReasoning.isNotEmpty()) {
-                                    AssistantStreamingBubble(
-                                        text = streamingText,
-                                        reasoning = streamingReasoning,
-                                        progressLabel = progressLabel,
-                                        onCancel = onCancelSending,
-                                    )
-                                } else {
-                                    AssistantLoadingRow(
-                                        label = progressLabel.ifBlank { "处理中" },
-                                        onCancel = onCancelSending,
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -822,6 +882,7 @@ internal fun AiAssistantContent(
                 onVoiceReleaseSend = onVoiceReleaseSend,
                 onVoiceCancel = onVoiceCancel,
                 onSend = onSend,
+                onPasteImages = onPasteImages,
             )
         }
     }
@@ -940,22 +1001,27 @@ internal fun AiAssistantContent(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (filteredSessions.isEmpty()) {
-                        Text(
-                            text = "没有匹配的对话记录",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
+                        item(key = "empty", contentType = "empty") {
+                            Text(
+                                text = "没有匹配的对话记录",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
                     } else {
-                        filteredSessions.forEach { session ->
+                        itemsIndexed(
+                            items = filteredSessions,
+                            key = { _, session -> session.id },
+                            contentType = { _, _ -> "session" },
+                        ) { _, session ->
                             val selected = session.id == activeSessionId
                             GlassSurface(
                                 shape = RoundedCornerShape(14.dp),
@@ -1198,7 +1264,11 @@ private fun AssistantMessageRow(
                             modifier = Modifier.size(14.dp),
                         )
                     }
-                    AnimatedVisibility(visible = reasoningExpanded) {
+                    AnimatedVisibility(
+                        visible = reasoningExpanded,
+                        enter = if (LocalMotionEnabled.current) fadeIn() + expandVertically() else EnterTransition.None,
+                        exit = if (LocalMotionEnabled.current) fadeOut() + shrinkVertically() else ExitTransition.None,
+                    ) {
                         Text(
                             text = item.reasoning,
                             style = MaterialTheme.typography.bodySmall,
@@ -1217,6 +1287,7 @@ private fun AssistantMessageRow(
                     .widthIn(max = 620.dp)
                     .combinedClickable(
                         onClick = {},
+                        onLongClickLabel = "查看消息操作",
                         onLongClick = { showMenu = true },
                     ),
             ) {
@@ -1408,7 +1479,11 @@ private fun AssistantStreamingBubble(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    AnimatedVisibility(visible = expanded) {
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = if (LocalMotionEnabled.current) fadeIn() + expandVertically() else EnterTransition.None,
+                        exit = if (LocalMotionEnabled.current) fadeOut() + shrinkVertically() else ExitTransition.None,
+                    ) {
                         Text(
                             text = reasoning,
                             style = MaterialTheme.typography.bodySmall,
@@ -1605,6 +1680,7 @@ private fun AssistantInputBar(
     onVoiceReleaseSend: () -> Unit,
     onVoiceCancel: () -> Unit,
     onSend: () -> Unit,
+    onPasteImages: (List<AiImagePayload>, Int) -> Unit = { _, _ -> },
 ) {
     var showAttachMenu by remember { mutableStateOf(false) }
     var swipeCancelling by remember { mutableStateOf(false) }
@@ -1702,7 +1778,8 @@ private fun AssistantInputBar(
                             )
                             IconButton(
                                 onClick = { onRemoveImage(index) },
-                                modifier = Modifier.size(24.dp),
+                                // 触控热区必须先补齐再定视觉尺寸，否则 48dp 最小热区会被 size(24dp) 压回去。
+                                modifier = Modifier.minimumInteractiveComponentSize().size(24.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
@@ -1732,7 +1809,8 @@ private fun AssistantInputBar(
                             )
                             IconButton(
                                 onClick = { onRemoveFile(index) },
-                                modifier = Modifier.size(24.dp),
+                                // 触控热区必须先补齐再定视觉尺寸，否则 48dp 最小热区会被 size(24dp) 压回去。
+                                modifier = Modifier.minimumInteractiveComponentSize().size(24.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
@@ -1819,6 +1897,12 @@ private fun AssistantInputBar(
                 maxLines = 4,
                 modifier = Modifier
                     .weight(1f)
+                    .aiRichImagePasteReceiver(
+                        enabled = configured && !sending,
+                        maxRemainingImages = (AiAssistantViewModel.MAX_ATTACHED_IMAGES - attachedImages.size)
+                            .coerceAtLeast(0),
+                        onImagesAdded = onPasteImages,
+                    )
                     .testTag(AiAssistantTags.INPUT_FIELD),
             )
 
@@ -2034,6 +2118,12 @@ private fun VoiceChatOverlay(
 
             Spacer(Modifier.height(16.dp))
 
+            // 录音态底色是 error，其余是强调色；墨色必须跟着底色走，不能统一用 onPrimary。
+            val voiceActionInk = when (state) {
+                VoiceChatState.LISTENING -> MaterialTheme.colorScheme.onError
+                VoiceChatState.THINKING, VoiceChatState.SPEAKING, VoiceChatState.IDLE -> brand.onBrand
+            }
+
             Box(
                 modifier = Modifier
                     .size(84.dp)
@@ -2045,6 +2135,15 @@ private fun VoiceChatOverlay(
                             VoiceChatState.IDLE -> brand.accent
                         },
                     )
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = when (state) {
+                            VoiceChatState.IDLE -> "开始语音对话"
+                            VoiceChatState.LISTENING -> "结束录音并发送"
+                            VoiceChatState.THINKING -> "取消本次语音请求"
+                            VoiceChatState.SPEAKING -> "停止播报"
+                        }
+                    }
                     .clickable(onClick = onToggleTurn),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2054,8 +2153,8 @@ private fun VoiceChatOverlay(
                         VoiceChatState.LISTENING -> Icons.AutoMirrored.Filled.Send
                         VoiceChatState.THINKING, VoiceChatState.SPEAKING -> Icons.Filled.Close
                     },
-                    contentDescription = "控制语音对话",
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    contentDescription = null,
+                    tint = voiceActionInk,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -2394,3 +2493,4 @@ private fun openSafeExternalUrl(context: Context, rawUrl: String) {
     val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
+

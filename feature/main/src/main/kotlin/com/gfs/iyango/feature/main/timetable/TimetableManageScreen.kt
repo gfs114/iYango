@@ -141,7 +141,7 @@ fun TimetableManageScreen(
                     Text("同步教务课表")
                 }
             }
-            items(timetables.size) { index ->
+            items(count = timetables.size, key = { timetables[it].id }, contentType = { "timetable" }) { index ->
                 val timetable = timetables[index]
                 val isPartner = !timetable.isCurrent && timetable.id == partnerTimetableId
                 TimetableCard(

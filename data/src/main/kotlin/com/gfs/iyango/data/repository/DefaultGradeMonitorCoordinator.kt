@@ -1,7 +1,7 @@
 package com.gfs.iyango.data.repository
 
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.AppSettingsPort
-import com.gfs.iyango.core.domain.GradeChangeDetector
 import com.gfs.iyango.core.domain.GradeCheckOutcome
 import com.gfs.iyango.core.domain.GradeCheckSchedulerPort
 import com.gfs.iyango.core.domain.GradeCheckTrigger
@@ -23,8 +23,10 @@ import com.gfs.iyango.core.model.SchoolConnectionStatus
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * 新出分通知与周期检查协调器。
@@ -93,7 +96,7 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
                 val sprintActive = GradeMonitorSchedulePolicy.isSprintActive(sanitized, now)
                 val sprintSemester = if (sprintActive && usable != null) {
                     val accountKey = usable.accountSubject.ifEmpty { usable.id }
-                    runCatching { semesterResolver.resolveCurrentSemester(usable.id, accountKey) }
+                    runSuspendCatching { semesterResolver.resolveCurrentSemester(usable.id, accountKey) }
                         .getOrNull()
                         .orEmpty()
                 } else {
@@ -252,7 +255,34 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
         refreshStatusSnapshot(settings, usable, now)
     }
 
-    override suspend fun checkOnTrigger(trigger: GradeCheckTrigger): GradeCheckOutcome =
+    override suspend fun checkOnTrigger(trigger: GradeCheckTrigger): GradeCheckOutcome {
+        try {
+            return checkOnTriggerLocked(trigger)
+        } catch (cancelled: CancellationException) {
+            // 广播超时/进程回收会在单次闹钟链上打断检查；必须保底续约下一次，
+            // 否则后台成绩监控会永久停摆。
+            withContext(NonCancellable) { rearmAfterInterruption() }
+            throw cancelled
+        }
+    }
+
+    /** 被取消后仅做最小的续约动作，不再触碰网络与数据库。 */
+    private suspend fun rearmAfterInterruption() {
+        runSuspendCatching {
+            val settings = sanitizeAndAutoDowngradeSprint(clock.millis())
+            if (settings.gradeNotifyEnabled && currentUsableConnection() != null) {
+                val delay = GradeMonitorSchedulePolicy.computeNextDelayMillis(
+                    settings = settings,
+                    lastCheckAt = notifiedStore.current().lastCheckAt,
+                    nowMillis = clock.millis(),
+                    zone = clock.zone,
+                )
+                schedulerPort.scheduleNext(delay)
+            }
+        }
+    }
+
+    private suspend fun checkOnTriggerLocked(trigger: GradeCheckTrigger): GradeCheckOutcome =
         checkMutex.withLock {
             if (trigger == GradeCheckTrigger.USER_MANUAL_IN_GRADES_PAGE) {
                 return@withLock GradeCheckOutcome.IDLE
@@ -291,6 +321,12 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
             }
 
             val sprintActive = GradeMonitorSchedulePolicy.isSprintActive(settings, now)
+            if (trigger == GradeCheckTrigger.BACKGROUND_PERIODIC) {
+                // 单次闹钟已消耗。网络查询开始前续约，进程即使在等待时退出，下次仍会触发。
+                schedulerPort.scheduleNext(
+                    GradeMonitorSchedulePolicy.computeNextDelayMillis(settings, now, now, clock.zone),
+                )
+            }
             if (trigger == GradeCheckTrigger.WIFI_CONNECTED && !schedulerPort.isOnWifi()) {
                 return@withLock GradeCheckOutcome.SKIPPED_NO_NETWORK
             }
@@ -338,18 +374,16 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
 
             val accountKey = connection.accountSubject.ifEmpty { connection.id }
             val sprintSemester = if (sprintActive && !manual) {
-                runCatching { semesterResolver.resolveCurrentSemester(connection.id, accountKey) }
+                runSuspendCatching { semesterResolver.resolveCurrentSemester(connection.id, accountKey) }
                     .getOrNull()
                     ?.takeIf { it.isNotBlank() && it != GradeRepositoryPort.ALL_SEMESTERS }
             } else {
                 null
             }
             val queryPartition = sprintSemester ?: GradeRepositoryPort.ALL_SEMESTERS
-            val beforeSeq = notificationBridge.currentSeq()
-            val task = refreshCoordinator.refresh(
-                resource = RefreshResource.GRADES,
-                queryFingerprint = queryPartition,
-            )
+            val task = notificationBridge.duringCheck(accountKey, queryPartition) {
+                refreshCoordinator.refresh(RefreshResource.GRADES, queryPartition)
+            }
             val afterNow = clock.millis()
 
             if (task.sessionExpired) {
@@ -384,19 +418,8 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
                 return@withLock GradeCheckOutcome.FAILED
             }
 
-            val delta = notificationBridge.consumeIfNewer(beforeSeq, accountKey)
-            val payload = if (delta != null) {
-                GradeChangeDetector.detect(
-                    accountKey = accountKey,
-                    partition = delta.partition,
-                    hadBaseline = delta.hadBaseline,
-                    previousRecords = delta.previousRecords,
-                    newRecords = delta.newRecords,
-                    alreadyNotifiedKeys = local.keysForAccount(accountKey),
-                )
-            } else {
-                null
-            }
+            val pending = notificationBridge.pending(accountKey, local.keysForAccount(accountKey))
+            val payload = pending?.payload
 
             if (settings.gradeNotifyEnabled) {
                 val delay = GradeMonitorSchedulePolicy.computeNextDelayMillis(
@@ -414,19 +437,23 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
                     payload = payload,
                     hideScoreOnLockscreen = settings.gradeNotifyHideScoreOnLockscreen,
                 )
-                val savedKeys = if (posted) payload.dedupeKeys else emptySet()
+                if (!posted) {
+                    notifiedStore.recordCheckResult(afterNow, GradeCheckOutcome.FAILED, 0, "成绩通知未发送，将重试")
+                    return@withLock GradeCheckOutcome.FAILED
+                }
                 notifiedStore.recordCheckResult(
                     checkAt = afterNow,
                     outcome = GradeCheckOutcome.NOTIFIED,
                     notifiedCount = payload.items.size,
                     pausedBySessionExpired = false,
                     accountKeyForNewKeys = accountKey,
-                    newNotifiedKeys = savedKeys,
+                    newNotifiedKeys = payload.dedupeKeys,
                 )
+                notificationBridge.acknowledge(accountKey, pending.throughId)
                 if (queryPartition != GradeRepositoryPort.ALL_SEMESTERS) {
                     // 仅查当前学期命中新出分后，后台补全一次全学期缓存，保证成绩总览与学分进度最新。
                     scope.launch {
-                        runCatching {
+                        runSuspendCatching {
                             refreshCoordinator.refresh(
                                 resource = RefreshResource.GRADES,
                                 queryFingerprint = GradeRepositoryPort.ALL_SEMESTERS,
@@ -437,6 +464,7 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
                 return@withLock GradeCheckOutcome.NOTIFIED
             }
 
+            if (pending != null) notificationBridge.acknowledge(accountKey, pending.throughId)
             notifiedStore.recordCheckResult(
                 checkAt = afterNow,
                 outcome = GradeCheckOutcome.CHECKED_NO_CHANGES,
@@ -487,7 +515,7 @@ class DefaultGradeMonitorCoordinator @Inject constructor(
         val sprintActive = GradeMonitorSchedulePolicy.isSprintActive(settings, now)
         val sprintSemester = if (sprintActive && usable != null) {
             val accountKey = usable.accountSubject.ifEmpty { usable.id }
-            runCatching { semesterResolver.resolveCurrentSemester(usable.id, accountKey) }
+            runSuspendCatching { semesterResolver.resolveCurrentSemester(usable.id, accountKey) }
                 .getOrNull()
                 .orEmpty()
         } else {

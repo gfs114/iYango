@@ -16,6 +16,7 @@
 
 ## 4. 版本递增准则 (Version Bump Policy)
 - **新功能自动升 0.1**：每轮完成并验证通过新功能交付（单次包含多个新功能时仍按整轮统一加 `0.1`），在 `app/build.gradle.kts` 中将 `versionName` 按两段式 `X.Y` 自动加 `0.1`（如 `1.0` → `1.1` → `1.2`，满 `X.9` 按十进制进位为 `(X+1).0`），同时将 `versionCode` 加 `1`，并保持 `HttpAppUpdateRepository.kt` 中的兜底版本号一致。
+- **升版前必做一镜到底动画**：每次更新 `versionName` / `versionCode` 前，必须先参照 v1.6 范式为目标版本编排并验证对应的「更新后一镜到底演示动画」（启动屏图标交接入微缩手机舞台 + 单连续进度多镜头变形 + 虚拟指尖实机演进 + 真实交互试玩，同步更新 `app/src/main/assets/whats_new.json` 并接入 `WhatsNewOneShotStage.kt` 路由，详见 `.agents/skills/whats-new-oneshot-stage/SKILL.md`）；未完成并验证前，不得提交版本号递增或发版同步。
 - **仅新功能触发递增**：纯 Bug 修复、重构、测试或文档调整不自动递增版本号（除非用户显式要求）。
 - **随镜像同步**：版本号变更后按第 3 节规则一并同步至 `G:\code\Android\test\iYango`。
 

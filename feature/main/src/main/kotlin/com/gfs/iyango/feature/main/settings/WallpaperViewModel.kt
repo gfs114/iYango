@@ -59,6 +59,10 @@ class WallpaperViewModel @Inject constructor(
         .map { true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppAppearanceSnapshot.preferencesReady)
 
+    /**
+     * 壁纸路径流：仅在壁纸相关界面订阅时解析磁盘，离开 5 秒后停止，
+     * 避免每个二级 Activity 都拉起全套 IO 解析。
+     */
     private fun pathFlow(
         initialValue: String? = null,
         map: (AppPreferences) -> String,
@@ -66,7 +70,7 @@ class WallpaperViewModel @Inject constructor(
         appSettings.appPreferences
             .map { wallpaperStore.resolve(map(it)) }
             .flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, initialValue)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue)
 
     /** 全局壁纸（亮色）绝对路径；未设置或文件缺失为 null。 */
     val globalWallpaperPath: StateFlow<String?> =
@@ -112,7 +116,7 @@ class WallpaperViewModel @Inject constructor(
             }
         }
             .flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun resolveAbsolutePath(relativePath: String): String? = wallpaperStore.resolve(relativePath)
 

@@ -2,6 +2,8 @@ package com.gfs.iyango.core.domain
 
 import com.gfs.iyango.core.model.CreditBackupPreview
 
+const val MAX_SETTINGS_BACKUP_BYTES = 24 * 1024 * 1024
+
 /**
  * 设置备份（F17）：版本化 JSON，只包含可跨设备解释的个性化配置。
  *
@@ -75,6 +77,11 @@ interface SettingsBackupPort {
         includeWallpaper: Boolean,
         overwriteCreditPlans: Boolean = false,
     ): Result<Unit>
+
+    /** 云还原在 Room 事务内应用设置，系统提醒等联动在事务提交后刷新。 */
+    suspend fun restoreForCloud(token: String): Result<Unit> = restore(token, includeWallpaper = false)
+
+    suspend fun refreshAfterRestore() = Unit
 
     /**
      * 重置全部个性化设置与壁纸。

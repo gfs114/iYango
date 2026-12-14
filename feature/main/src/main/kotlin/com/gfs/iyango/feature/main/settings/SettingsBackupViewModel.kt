@@ -71,6 +71,11 @@ class SettingsBackupViewModel @Inject constructor(
         pendingExport.value = null
     }
 
+    /** 让页面把读取失败等外部错误并入同一条错误提示。 */
+    fun reportError(message: String) {
+        error.value = message
+    }
+
     fun readFile(bytes: ByteArray) {
         viewModelScope.launch {
             busy.value = true
@@ -137,6 +142,7 @@ class SettingsBackupViewModel @Inject constructor(
     fun saveWebDavConfig(config: WebDavConfig, password: String?) {
         viewModelScope.launch {
             webDavSync.saveConfig(config, password)
+            if (config.autoSyncEnabled) webDavSync.syncIfDue()
         }
     }
 
@@ -146,7 +152,10 @@ class SettingsBackupViewModel @Inject constructor(
             error.value = null
             webDavSync.saveConfig(config, password)
             webDavSync.testConnection(config, password)
-                .onSuccess { doneMessage.value = "WebDAV 连接成功" }
+                .onSuccess {
+                    doneMessage.value = "WebDAV 连接成功"
+                    if (config.autoSyncEnabled) webDavSync.syncIfDue()
+                }
                 .onFailure { error.value = it.message ?: "WebDAV 连接失败" }
             webDavBusy.value = false
         }

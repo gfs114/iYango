@@ -74,6 +74,7 @@ import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassPalette
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.domain.PrivacyLockScope
 import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.core.model.NavigationLayout
 import com.gfs.iyango.feature.main.about.AppUpdateDialog
@@ -85,6 +86,8 @@ import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTab
 import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTabs
 import com.gfs.iyango.feature.main.mine.MineDestination
 import com.gfs.iyango.feature.main.mine.MineScreen
+import com.gfs.iyango.feature.main.privacy.BiometricLockGate
+import com.gfs.iyango.feature.main.privacy.SecureWindowEffect
 import com.gfs.iyango.feature.main.school.SchoolAccountViewModel
 import com.gfs.iyango.feature.main.schedule.ScheduleScreen
 import com.gfs.iyango.feature.main.settings.WallpaperLayer
@@ -234,11 +237,6 @@ fun IYangoMainApp(
     // 快捷入口/组件显式路由：白名单外的目标直接丢弃。
     LaunchedEffect(pendingRoute) {
         val route = pendingRoute ?: return@LaunchedEffect
-        if (route == "exams") {
-            android.widget.Toast.makeText(context, "敬请期待", android.widget.Toast.LENGTH_SHORT).show()
-            onPendingRouteConsumed()
-            return@LaunchedEffect
-        }
         if (route !in ExternalRoutes || SecondaryPageRoute.parse(route) == null) {
             onPendingRouteConsumed()
             return@LaunchedEffect
@@ -301,7 +299,7 @@ fun IYangoMainApp(
                         onOpenImportExport = { openRoute("importexport") },
                         onOpenSemesterManage = { openRoute("semester") },
                         onOpenCourseManage = { openRoute("courses") },
-                        onOpenExams = { android.widget.Toast.makeText(context, "敬请期待", android.widget.Toast.LENGTH_SHORT).show() },
+                        onOpenExams = { openRoute("exams") },
                         onOpenSchool = { openRoute("school") },
                         onOpenHomeSettings = { openRoute("homesettings") },
                         onOpenClassroom = { openRoute("classroom") },
@@ -309,6 +307,7 @@ fun IYangoMainApp(
                         onOpenSettingsBackup = { openRoute("settingsbackup") },
                         onOpenCreditProgress = { openRoute("creditprogress") },
                         onOpenAiAssistant = { openRoute("aiassistant") },
+                        onOpenGlobalSearch = { openRoute("globalsearch") },
                         onAddCourse = { openRoute("editor?courseId=0") },
                         onOpenCompare = { openRoute("timetablecompare") },
                         onEditCourse = { courseId -> openRoute("editor?courseId=$courseId") },
@@ -331,11 +330,22 @@ fun IYangoMainApp(
                     )
                 }
                 2 -> {
-                    GradesScreen(
-                        bottomPadding = latestBottomPadding,
-                        onOpenSchool = { openRoute("school") },
-                        onOpenCreditProgress = { openRoute("creditprogress") },
+                    val isGradesActive = selectedTab == 2
+                    SecureWindowEffect(
+                        enabled = isGradesActive && latestAppPreferences.preventSensitiveScreenshots,
                     )
+                    BiometricLockGate(
+                        scope = PrivacyLockScope.GRADES,
+                        locked = latestAppPreferences.biometricLockGrades,
+                        title = "成绩",
+                        active = isGradesActive,
+                    ) {
+                        GradesScreen(
+                            bottomPadding = latestBottomPadding,
+                            onOpenSchool = { openRoute("school") },
+                            onOpenCreditProgress = { openRoute("creditprogress") },
+                        )
+                    }
                 }
                 3 -> {
                     MineScreen(
@@ -343,6 +353,7 @@ fun IYangoMainApp(
                         connection = latestConnection,
                         onNavigate = { destination: MineDestination -> openRoute(destination.route) },
                         onOpenCategory = { category -> openRoute(category.route) },
+                        onOpenGlobalSearch = { openRoute("globalsearch") },
                     )
                 }
             }
@@ -630,6 +641,8 @@ private fun SideNavigation(
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
+                    // 选中项底色是强调色，墨色必须跟强调色一起派生，硬编码白字在高亮强调色上不足 3:1。
+                    val selectedInk = brand.onBrand
                     val itemContent: @Composable () -> Unit = {
                         Column(
                             modifier = Modifier
@@ -642,14 +655,14 @@ private fun SideNavigation(
                             Icon(
                                 imageVector = destination.icon,
                                 contentDescription = destination.label,
-                                tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isSelected) selectedInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(24.dp),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = destination.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isSelected) selectedInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (isSelected) FontWeight.Medium else null,
                             )
                         }

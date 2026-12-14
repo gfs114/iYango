@@ -1,8 +1,5 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.gfs.iyango.feature.main.about
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -30,12 +27,10 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,11 +54,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.gfs.iyango.core.designsystem.component.LoadingState
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
-import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
 import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
@@ -136,9 +133,14 @@ fun WhatsNewOverlayHost(
         }
     }
 
-    BackHandler(enabled = !dismissing) {
-        triggerDismiss()
-    }
+    // 与其他二级页统一走预测性返回：退场动画期间必须继续吃掉返回键，
+    // 否则连按第二下会穿透到 Activity 直接退回桌面。
+    val backEventState = rememberNavigationEventState<NavigationEventInfo>(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backEventState,
+        isBackEnabled = true,
+        onBackCompleted = { triggerDismiss() },
+    )
 
     Box(
         modifier = Modifier
@@ -252,7 +254,6 @@ fun WhatsNewContent(
 ) {
     val motionEnabled = LocalMotionEnabled.current
     val useOneShotShowcase = motionEnabled && supportsOneShotShowcase(release)
-    var showFullLogSheet by remember(release.versionCode) { mutableStateOf(false) }
     val brand = LocalBrand.current
     val colorScheme = MaterialTheme.colorScheme
 
@@ -263,53 +264,17 @@ fun WhatsNewContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (useOneShotShowcase) {
-            // 顶部极简版本头 + 完整日志入口
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 640.dp)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .graphicsLayer {
-                        val p = contentProgress().coerceIn(0f, 1f)
-                        alpha = p
-                        translationY = 8.dp.toPx() * (1f - p)
-                    },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = release.displayVersion,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    if (release.displayDate.isNotBlank()) {
-                        Text(
-                            text = release.displayDate,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (release.sections.isNotEmpty()) {
-                    TextButton(onClick = { showFullLogSheet = true }) {
-                        Text("完整日志")
-                    }
-                }
-            }
-
-            // 中央实机操作一镜到底舞台（承接系统启动屏图标落点）
+            // 中央实机操作一镜到底舞台（无顶部冗余标题栏，最大化机身展示空间并承接启动屏图标落点）
             WhatsNewOneShotStage(
+                release = release,
                 contentProgress = contentProgress,
                 iconAlpha = iconAlpha,
                 onIconBoundsChanged = onIconBoundsChanged,
                 modifier = Modifier
                     .weight(1f)
                     .widthIn(max = 640.dp)
-                    .padding(vertical = 8.dp),
+                    .statusBarsPadding()
+                    .padding(top = 14.dp, bottom = 6.dp),
             )
         } else {
             WhatsNewStaticSectionsBody(
@@ -361,35 +326,6 @@ fun WhatsNewContent(
                         text = primaryActionLabel,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-
-    if (showFullLogSheet) {
-        LiquidModalBottomSheet(
-            onDismissRequest = { showFullLogSheet = false },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(
-                    text = release.displayVersion,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                release.sections.forEach { section ->
-                    WhatsNewSectionCard(
-                        section = section,
-                        accent = brand.accent,
                     )
                 }
             }

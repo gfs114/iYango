@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
-        maven("https://repo.huaweicloud.com/repository/maven/")
+        if (System.getenv("CI") != "true") {
+            maven("https://repo.huaweicloud.com/repository/maven/")
+        }
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -19,7 +21,9 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        maven("https://repo.huaweicloud.com/repository/maven/")
+        if (System.getenv("CI") != "true") {
+            maven("https://repo.huaweicloud.com/repository/maven/")
+        }
         google()
         mavenCentral()
     }

@@ -1,6 +1,7 @@
 package com.gfs.iyango.data.repository
 
 import androidx.room.withTransaction
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.AdjustmentRepositoryPort
 import com.gfs.iyango.core.model.OccurrenceAdjustment
 import com.gfs.iyango.core.model.TemporaryDay
@@ -37,7 +38,7 @@ class RoomAdjustmentRepository @Inject constructor(
         if (sourceDay.isTemporaryDay || sourceDay.timetable?.id != base.timetableId ||
             sourceDay.occurrences.none { it == occurrence }) return@withTransaction stale
         if (replacement.type == com.gfs.iyango.core.model.AdjustmentType.MOVE) {
-            val targetDate = runCatching { java.time.LocalDate.parse(replacement.targetDate) }.getOrNull()
+            val targetDate = runSuspendCatching { java.time.LocalDate.parse(replacement.targetDate) }.getOrNull()
                 ?: return@withTransaction com.gfs.iyango.core.domain.AdjustmentReplaceResult.Rejected("目标日期无效")
             val targetDay = effective.resolveDay(targetDate)
             val confirmed = expected.targetDay ?: return@withTransaction stale

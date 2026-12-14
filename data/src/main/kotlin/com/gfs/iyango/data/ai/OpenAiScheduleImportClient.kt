@@ -4,6 +4,7 @@ import com.gfs.iyango.core.domain.AiApiProtocol
 import com.gfs.iyango.core.domain.AiChatMessage
 import com.gfs.iyango.core.domain.AiChatPort
 import com.gfs.iyango.core.domain.AiChatTurnResult
+import com.gfs.iyango.core.domain.AiExamImportParseResult
 import com.gfs.iyango.core.domain.AiImagePayload
 import com.gfs.iyango.core.domain.AiImportParseResult
 import com.gfs.iyango.core.domain.AiModelInfo
@@ -14,24 +15,22 @@ import com.gfs.iyango.core.domain.AiTurnRequestOptions
 import com.gfs.iyango.core.domain.DiagnosticLogPort
 import com.gfs.iyango.core.model.DiagnosticEvent
 import com.gfs.iyango.data.json.ScheduleJsonParser
+import com.gfs.iyango.data.network.readBodyCancellable
+import com.gfs.iyango.data.network.sharedOkHttpClientBuilder
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.Clock
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -170,6 +169,62 @@ class OpenAiScheduleImportClient internal constructor(
             val message = sanitizeError(error.message ?: "网络请求失败", apiKey)
             recordDiagnostic("ai_import", "FAILED", error.javaClass.simpleName, startedAt, message)
             AiImportParseResult.Failed(message)
+        }
+    }
+
+    override suspend fun parseExamsAndTasks(
+        config: AiProviderConfig,
+        textInput: String,
+        images: List<AiImagePayload>,
+        referenceDateIso: String,
+    ): AiExamImportParseResult = withContext(Dispatchers.IO) {
+        val cleanText = textInput.trim()
+        if (cleanText.isEmpty() && images.isEmpty()) {
+            return@withContext AiExamImportParseResult.Failed("请先添加通知截图或输入考试与作业文本")
+        }
+        val apiKey = config.apiKey.trim()
+        val model = config.model.trim()
+        if (apiKey.isEmpty() || model.isEmpty()) {
+            return@withContext AiExamImportParseResult.Failed("请先完整配置模型名称与 API Key")
+        }
+        val url = resolveEndpointUrl(config.baseUrl, config.protocol).getOrElse { error ->
+            return@withContext AiExamImportParseResult.Failed(error.message ?: "接口地址无效")
+        }
+
+        val startedAt = clock.millis()
+        val requestJson = buildExamRequestJson(
+            protocol = config.protocol,
+            model = model,
+            textInput = cleanText,
+            images = images,
+            referenceDateIso = referenceDateIso,
+        )
+        val headers = buildAuthHeaders(config.protocol, apiKey)
+        try {
+            val response = headerPostTransport.post(url, headers, requestJson)
+            if (response.code !in 200..299) {
+                val message = mapHttpError(response.code, response.body, apiKey)
+                recordDiagnostic("ai_exam_import", "FAILED", "Http${response.code}", startedAt, message)
+                return@withContext AiExamImportParseResult.Failed(message)
+            }
+            val content = extractAssistantText(config.protocol, response.body)
+                ?: run {
+                    recordDiagnostic("ai_exam_import", "FAILED", "EmptyContent", startedAt, "模型未返回有效文本")
+                    return@withContext AiExamImportParseResult.Failed("模型未返回有效识别内容，请重试")
+                }
+            val normalized = AiExamResponseNormalizer.normalize(content)
+            when (normalized) {
+                is AiExamImportParseResult.Ready -> recordDiagnostic("ai_exam_import", "SUCCESS", "", startedAt, normalized.summary)
+                is AiExamImportParseResult.Failed -> recordDiagnostic("ai_exam_import", "FAILED", "ParseEmpty", startedAt, normalized.message)
+            }
+            normalized
+        } catch (cancelled: CancellationException) {
+            recordDiagnostic("ai_exam_import", "CANCELLED", "Cancelled", startedAt, "用户取消识别")
+            throw cancelled
+        } catch (error: Exception) {
+            val message = sanitizeError(error.message ?: "网络请求失败", apiKey)
+            recordDiagnostic("ai_exam_import", "FAILED", error.javaClass.simpleName, startedAt, message)
+            AiExamImportParseResult.Failed(message)
         }
     }
 
@@ -470,7 +525,7 @@ class OpenAiScheduleImportClient internal constructor(
         private val RESPONSE_JSON = Json { ignoreUnknownKeys = true }
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            sharedOkHttpClientBuilder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(90, TimeUnit.SECONDS)
@@ -532,6 +587,56 @@ class OpenAiScheduleImportClient internal constructor(
                     append("用户补充文本：\n").append(textInput)
                 } else {
                     append("请识别图片中的全部课程信息并输出 JSON。")
+                }
+            }
+
+            return buildScheduleImportRequestJson(
+                protocol = protocol,
+                model = model,
+                systemPrompt = systemPrompt,
+                userPromptText = userPromptText,
+                images = images,
+            )
+        }
+
+        internal fun buildExamRequestJson(
+            model: String,
+            textInput: String,
+            images: List<AiImagePayload>,
+            referenceDateIso: String,
+            protocol: AiApiProtocol = AiApiProtocol.OPENAI_CHAT,
+        ): String {
+            val refNote = referenceDateIso.trim()
+                .takeIf { it.isNotEmpty() }
+                ?.let { "今天是 $it。若遇到「本周五」「下周三」「明天」等相对日期，请据此推算准确 yyyy-MM-dd。\n" }
+                .orEmpty()
+            val systemPrompt = """
+                你是高校考试、作业与实验 DDL 结构化提取助手。请从用户提供的教务考试表截图、群通知或课程作业文本中提取全部考试、随堂测验、作业提交截止、实验报告或答辩安排，且只输出纯 JSON（不要 markdown 代码块、不要解释文字）。
+                输出格式：
+                {
+                  "items": [
+                    {
+                      "subject": "科目或任务标题(必填)",
+                      "type": "考试|作业|实验|考级|报名截止|答辩|倒数日",
+                      "date": "yyyy-MM-dd(未知填空串)",
+                      "endDate": "yyyy-MM-dd(同日填空串)",
+                      "startTime": "HH:mm(未知填空串)",
+                      "endTime": "HH:mm(未知填空串)",
+                      "location": "考场或提交平台(未知填空串)",
+                      "seat": "座位号(未知填空串)",
+                      "note": "补充要求(未知填空串)"
+                    }
+                  ],
+                  "warnings": []
+                }
+            """.trimIndent()
+
+            val userPromptText = buildString {
+                append(refNote)
+                if (textInput.isNotEmpty()) {
+                    append("用户提供文本：\n").append(textInput)
+                } else {
+                    append("请识别图片中的全部考试安排与作业截止日期并输出 JSON。")
                 }
             }
 
@@ -617,96 +722,46 @@ class OpenAiScheduleImportClient internal constructor(
             onTextDelta: (String) -> Unit,
             onReasoningDelta: (String) -> Unit,
             onServerToolProgress: (String) -> Unit,
-        ): AiChatTurnResult = suspendCancellableCoroutine { continuation ->
+        ): AiChatTurnResult = withContext(Dispatchers.IO) {
             val builder = Request.Builder().url(url)
             headers.forEach { (name, value) -> builder.header(name, value) }
             val request = builder
                 .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
                 .build()
-            val call = httpClient.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(e)
-                    }
+            httpClient.newCall(request).readBodyCancellable { res ->
+                if (!res.isSuccessful) {
+                    val errText = runCatching { readBoundedUtf8(res) }.getOrDefault("")
+                    val apiKey = headers["x-api-key"]
+                        ?: headers["Authorization"]?.removePrefix("Bearer ")
+                        ?: ""
+                    return@readBodyCancellable AiChatTurnResult.Failed(mapHttpError(res.code, errText, apiKey))
                 }
-
-                override fun onResponse(call: Call, response: Response) {
-                    response.use { res ->
-                        if (!res.isSuccessful) {
-                            val errText = runCatching { readBoundedUtf8(res) }.getOrDefault("")
-                            val apiKey = headers["x-api-key"]
-                                ?: headers["Authorization"]?.removePrefix("Bearer ")
-                                ?: ""
-                            if (continuation.isActive) {
-                                continuation.resume(AiChatTurnResult.Failed(mapHttpError(res.code, errText, apiKey)))
-                            }
-                            return
-                        }
-                        val contentType = res.header("Content-Type").orEmpty()
-                        if (!contentType.contains("text/event-stream", ignoreCase = true)) {
-                            val fullBody = readBoundedUtf8(res)
-                            val parsed = parseChatTurnResponse(protocol, fullBody)
-                            if (parsed == null) {
-                                if (continuation.isActive) {
-                                    continuation.resume(AiChatTurnResult.Failed("模型未返回有效内容，请重试"))
-                                }
-                                return
-                            }
-                            if (parsed.reasoning.isNotEmpty() && continuation.isActive) {
-                                onReasoningDelta(parsed.reasoning)
-                            }
-                            if (parsed.text.isNotEmpty() && continuation.isActive) {
-                                onTextDelta(parsed.text)
-                            }
-                            if (continuation.isActive) {
-                                continuation.resume(parsed)
-                            }
-                            return
-                        }
-                        val parsed = res.body.charStream().use { reader ->
-                            AiSseAccumulator.consumeSseReader(
-                                reader = reader,
-                                protocol = protocol,
-                                isActive = { continuation.isActive },
-                                onTextDelta = onTextDelta,
-                                onReasoningDelta = onReasoningDelta,
-                                onServerToolProgress = onServerToolProgress,
-                            )
-                        }
-                        if (continuation.isActive) {
-                            if (parsed != null) {
-                                continuation.resume(parsed)
-                            } else {
-                                continuation.resume(AiChatTurnResult.Failed("模型未返回有效内容，请重试"))
-                            }
-                        }
-                    }
+                val contentType = res.header("Content-Type").orEmpty()
+                if (!contentType.contains("text/event-stream", ignoreCase = true)) {
+                    val fullBody = readBoundedUtf8(res)
+                    val parsed = parseChatTurnResponse(protocol, fullBody)
+                        ?: return@readBodyCancellable AiChatTurnResult.Failed("模型未返回有效内容，请重试")
+                    if (parsed.reasoning.isNotEmpty()) onReasoningDelta(parsed.reasoning)
+                    if (parsed.text.isNotEmpty()) onTextDelta(parsed.text)
+                    return@readBodyCancellable parsed
                 }
-            })
+                val parsed = res.body.charStream().use { reader ->
+                    AiSseAccumulator.consumeSseReader(
+                        reader = reader,
+                        protocol = protocol,
+                        isActive = { isActive },
+                        onTextDelta = onTextDelta,
+                        onReasoningDelta = onReasoningDelta,
+                        onServerToolProgress = onServerToolProgress,
+                    )
+                }
+                parsed ?: AiChatTurnResult.Failed("模型未返回有效内容，请重试")
+            }
         }
 
         private suspend fun executeHttpRequest(request: Request): AiHttpResponse =
-            suspendCancellableCoroutine { continuation ->
-                val call = httpClient.newCall(request)
-                continuation.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (continuation.isActive) {
-                            continuation.resumeWithException(e)
-                        }
-                    }
-
-                    override fun onResponse(call: Call, response: Response) {
-                        response.use { res ->
-                            val text = readBoundedUtf8(res)
-                            if (continuation.isActive) {
-                                continuation.resume(AiHttpResponse(res.code, text))
-                            }
-                        }
-                    }
-                })
+            httpClient.newCall(request).readBodyCancellable { res ->
+                AiHttpResponse(res.code, readBoundedUtf8(res))
             }
 
         private fun readBoundedUtf8(response: Response): String {

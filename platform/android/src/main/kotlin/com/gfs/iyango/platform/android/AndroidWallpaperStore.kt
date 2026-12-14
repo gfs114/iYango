@@ -16,8 +16,10 @@ import com.gfs.iyango.core.domain.WallpaperMediaType
 import com.gfs.iyango.core.domain.WallpaperStore
 import com.gfs.iyango.core.domain.WallpaperTone
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -343,7 +345,7 @@ class AndroidWallpaperStore @Inject constructor(
         }
     }
 
-    private fun copyStreamCapped(input: java.io.InputStream, output: FileOutputStream, limitBytes: Long): Long {
+    private fun copyStreamCapped(input: java.io.InputStream, output: OutputStream, limitBytes: Long): Long {
         val buffer = ByteArray(16 * 1024)
         var total = 0L
         while (true) {
@@ -379,6 +381,16 @@ class AndroidWallpaperStore @Inject constructor(
 
     override suspend fun readBytes(relativePath: String): ByteArray? = withContext(Dispatchers.IO) {
         resolve(relativePath)?.let { path -> runCatching { File(path).readBytes() }.getOrNull() }
+    }
+
+    override suspend fun readBytes(relativePath: String, maxBytes: Int): ByteArray? = withContext(Dispatchers.IO) {
+        val path = resolve(relativePath) ?: return@withContext null
+        File(path).inputStream().use { input ->
+            require(input.channel.size() <= maxBytes) { "壁纸过大，无法导出设置备份" }
+            val output = ByteArrayOutputStream()
+            require(copyStreamCapped(input, output, maxBytes.toLong()) >= 0) { "壁纸过大，无法导出设置备份" }
+            output.toByteArray()
+        }
     }
 
     // ---------------- 编码与裁剪辅助 ----------------

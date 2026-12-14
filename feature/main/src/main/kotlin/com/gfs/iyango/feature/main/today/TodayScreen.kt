@@ -25,13 +25,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,11 +49,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +63,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -80,7 +87,9 @@ import com.gfs.iyango.core.designsystem.component.SectionHeader
 import com.gfs.iyango.core.designsystem.component.StatusBadge
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
+import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidFilterChip
+import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.motion.motionPress
@@ -91,9 +100,15 @@ import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.model.HomeModule
 import com.gfs.iyango.core.model.HomePreferences
 import com.gfs.iyango.core.model.HomeShortcut
+import com.gfs.iyango.core.domain.AiAssistantShareBus
+import com.gfs.iyango.core.domain.AiAssistantSharePayload
 import com.gfs.iyango.core.domain.BuildingTransferDetector
 import com.gfs.iyango.core.domain.BuildingTransferWarning
+import com.gfs.iyango.core.domain.CampusBriefingGenerator
+import com.gfs.iyango.core.domain.CampusBriefingScope
 import com.gfs.iyango.core.domain.CourseOccurrence
+import com.gfs.iyango.core.domain.OutdoorWeatherAlert
+import com.gfs.iyango.core.domain.OutdoorWeatherSeverity
 import com.gfs.iyango.core.domain.PartnerScheduleCalculator
 import com.gfs.iyango.core.domain.PartnerSlotStatus
 import com.gfs.iyango.core.domain.PartnerTodaySummary
@@ -148,6 +163,7 @@ fun TodayScreen(
     onOpenCreditProgress: () -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
     onOpenCompare: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
     homePreferences: HomePreferences? = null,
 ) {
@@ -155,6 +171,7 @@ fun TodayScreen(
     val detailRequest by viewModel.detailRequest.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.STARTED)
     val sources = remember { CourseDetailSources() }
     var detailSource by remember { mutableStateOf<CourseDetailSource?>(null) }
+    var showBriefingSheet by remember { mutableStateOf(false) }
     val detailDays by viewModel.detailDays.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.STARTED)
     val displaySettings by viewModel.displaySettings.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.STARTED)
     val message by viewModel.message.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.STARTED)
@@ -211,6 +228,7 @@ fun TodayScreen(
         onProfileClick = onOpenSchool,
         onOpenHomeSettings = onOpenHomeSettings,
         onOpenAiAssistant = onOpenAiAssistant,
+        onOpenGlobalSearch = onOpenGlobalSearch,
         overlay = { innerPadding ->
         RefreshNoticeCapsule(
             message = if (tabActive) message else null,
@@ -293,6 +311,7 @@ fun TodayScreen(
                                 onOpenSchedule = onOpenSchedule,
                                 onOpenExams = onOpenExams,
                                 onOpenCompare = onOpenCompare,
+                                onOpenBriefing = { showBriefingSheet = true },
                                 onProfileClick = onOpenSchool,
                                 onApplyMakeupWeekday = viewModel::applyMakeupWeekday,
                                 onRestoreTemporaryDay = viewModel::restoreTemporaryDay,
@@ -305,6 +324,17 @@ fun TodayScreen(
     }
 
     val detailRoot = state as? TodayUiState.Ready
+    if (showBriefingSheet && detailRoot != null) {
+        CampusBriefingBottomSheet(
+            state = detailRoot,
+            onDismiss = { showBriefingSheet = false },
+            onAskAi = { promptText ->
+                showBriefingSheet = false
+                AiAssistantShareBus.offer(AiAssistantSharePayload(text = promptText))
+                onOpenAiAssistant()
+            },
+        )
+    }
     TodayDetailResetEffect(
         timetableId = detailRoot?.timetable?.id,
         semester = detailRoot?.semester,
@@ -403,6 +433,7 @@ internal fun TodayPageLayout(
     onProfileClick: () -> Unit,
     onOpenHomeSettings: () -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
     overlay: @Composable (PaddingValues) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -415,6 +446,9 @@ internal fun TodayPageLayout(
         topBar = { GlassTopBar(
             title = "今日",
             actions = {
+                GlassTopBarIconButton(onClick = onOpenGlobalSearch) {
+                    Icon(Icons.Filled.Search, contentDescription = "全局搜索")
+                }
                 GlassTopBarIconButton(onClick = onOpenAiAssistant) {
                     Icon(AiRobotIcon, contentDescription = "AI 助理")
                 }
@@ -450,6 +484,7 @@ internal fun TodayReadyContent(
     onApplyMakeupWeekday: (LocalDate, Int) -> Unit = { _, _ -> },
     onRestoreTemporaryDay: (Long, LocalDate) -> Unit = { _, _ -> },
     onOpenCompare: () -> Unit = {},
+    onOpenBriefing: () -> Unit = {},
 ) {
     val animateItems = animateLayoutChanges && LocalMotionEnabled.current
     val visibleModules = remember(home) {
@@ -478,14 +513,39 @@ internal fun TodayReadyContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         visibleModules.forEach { id ->
-            item(key = id) {
+            // 各首页模块结构差异大，contentType 必须按模块区分，否则整列同类型会被错误复用。
+            item(key = id, contentType = id) {
                 val placement = if (animateItems) Modifier.animateItem(
                     fadeInSpec = tween(AppMotion.Content),
                     placementSpec = tween(AppMotion.Reorder),
                     fadeOutSpec = tween(AppMotion.Content),
                 ) else Modifier
                 Column(placement, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (id != HomeModule.PROFILE.id) SectionHeader(title = homeModuleTitle(id))
+                    if (id != HomeModule.PROFILE.id) {
+                        SectionHeader(
+                            title = homeModuleTitle(id),
+                            trailing = if (id == HomeModule.TODAY.id) {
+                                {
+                                    val brand = LocalBrand.current
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = brand.brandSoft,
+                                        modifier = Modifier.clickable(onClick = onOpenBriefing),
+                                    ) {
+                                        Text(
+                                            text = "今日简报",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = brand.accent,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                     when (id) {
                         HomeModule.PROFILE.id -> ProfileCard(state, onProfileClick)
                         HomeModule.TODAY.id -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -743,10 +803,22 @@ private fun HomeTimingCollector(
     dayOccurrences: List<CourseOccurrence>,
     onCourseClick: (OccurrenceRow) -> Unit,
 ) {
-    val current by timing.collectAsStateWithLifecycle()
-    HomeTimingCard(current, dayOccurrences) {
-        val target = current.current ?: current.next
-        if (target != null) onCourseClick(OccurrenceRow(target, TodayCourseTiming.status(target, current.now)))
+    val live = timing.collectAsStateWithLifecycle()
+    // 只在「当前/下一节课本身」变化时刷新静态快照，秒级 now 变化交给叶子组件。
+    // 键必须是整条课程数据（而不是 occurrenceId/date）：编辑当前课或下一节课的
+    // 名称、教室、时间后 id 不变，只认 id 会让卡片一直显示旧内容。
+    val snapshot = live.value
+    val stable = remember(
+        snapshot.current,
+        snapshot.next,
+        snapshot.overlappingCount,
+        snapshot.unknownTimeCount,
+    ) { snapshot }
+    HomeTimingCard(stable = stable, liveState = live, dayOccurrences = dayOccurrences) {
+        val target = live.value.current ?: live.value.next
+        if (target != null) {
+            onCourseClick(OccurrenceRow(target, TodayCourseTiming.status(target, live.value.now)))
+        }
     }
 }
 
@@ -756,6 +828,17 @@ internal fun HomeTimingCard(
     dayOccurrences: List<CourseOccurrence> = emptyList(),
     onClick: () -> Unit = {},
 ) {
+    HomeTimingCard(stable = timing, liveState = rememberUpdatedState(timing), dayOccurrences = dayOccurrences, onClick = onClick)
+}
+
+@Composable
+private fun HomeTimingCard(
+    stable: TodayCourseTiming,
+    liveState: State<TodayCourseTiming>,
+    dayOccurrences: List<CourseOccurrence>,
+    onClick: () -> Unit,
+) {
+    val timing = stable
     val occurrence = timing.current ?: timing.next
     val transferWarning = remember(dayOccurrences, timing.current, timing.next) {
         BuildingTransferDetector.detectForTiming(dayOccurrences, timing)
@@ -790,12 +873,11 @@ internal fun HomeTimingCard(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (timing.current != null) "距下课" else "距上课", style = MaterialTheme.typography.bodyMedium)
-                    // No live-region semantics: TalkBack reads this value on demand, never every second.
-                    Text(homeCountdownText(timing), style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+                    // 只有秒级文本会随 tick 重组，卡片其余部分保持稳定。
+                    HomeCountdownText(liveState)
                 }
                 if (timing.current != null) key(occurrence.occurrenceId, occurrence.date, occurrence.startMinute, occurrence.endMinute) {
-                    HomeCourseProgress(timing)
+                    HomeCourseProgress(liveState)
                 }
             }
             if (timing.overlappingCount > 1) Text("同时有 ${timing.overlappingCount} 门课程进行中", style = MaterialTheme.typography.bodySmall)
@@ -814,7 +896,15 @@ internal fun HomeTimingCard(
 }
 
 @Composable
-private fun HomeCourseProgress(timing: TodayCourseTiming) {
+private fun HomeCountdownText(liveState: State<TodayCourseTiming>) {
+    // No live-region semantics: TalkBack reads this value on demand, never every second.
+    Text(homeCountdownText(liveState.value), style = MaterialTheme.typography.headlineSmall.copy(
+        fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
+    val timing = liveState.value
     val target = timing.progress.toFloat()
     val progress = if (LocalMotionEnabled.current) {
         val animation = remember { Animatable(target) }
@@ -906,6 +996,10 @@ private fun CourseRow(
                     Spacer(Modifier.height(4.dp))
                     BuildingTransferPill(warning = warning)
                 }
+                row.outdoorWeather?.let { alert ->
+                    Spacer(Modifier.height(4.dp))
+                    OutdoorWeatherPill(alert = alert)
+                }
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -941,6 +1035,41 @@ private fun BuildingTransferPill(
     }
 }
 
+@Composable
+private fun OutdoorWeatherPill(
+    alert: OutdoorWeatherAlert,
+    modifier: Modifier = Modifier,
+) {
+    val dark = isDarkTheme()
+    val (fill, ink) = when (alert.severity) {
+        OutdoorWeatherSeverity.WARNING -> {
+            if (dark) Color(0xFFEF4444).copy(alpha = 0.22f) to Color(0xFFFCA5A5)
+            else Color(0xFFDC2626).copy(alpha = 0.12f) to Color(0xFFB91C1C)
+        }
+        OutdoorWeatherSeverity.ADVISORY -> {
+            if (dark) Color(0xFFF59E0B).copy(alpha = 0.20f) to Color(0xFFFCD34D)
+            else Color(0xFFD97706).copy(alpha = 0.14f) to Color(0xFFB45309)
+        }
+        OutdoorWeatherSeverity.NORMAL -> {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) to MaterialTheme.colorScheme.onPrimaryContainer
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = fill,
+        modifier = modifier,
+    ) {
+        Text(
+            text = alert.badgeText,
+            style = MaterialTheme.typography.labelSmall,
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
 /** Adaptive columns retain empty cells so odd final items never stretch. */
 @Composable
 internal fun QuickTiles(ids: List<String>, onTile: (String) -> Unit) {
@@ -960,6 +1089,7 @@ internal fun QuickTiles(ids: List<String>, onTile: (String) -> Unit) {
                                 val source = remember { MutableInteractionSource() }
                                 Row(
                                     Modifier.weight(1f).height(48.dp)
+                                        .semantics(mergeDescendants = true) { role = Role.Button }
                                         .clickable(interactionSource = source, indication = null) { onTile(shortcut.id) }
                                         .motionPress(source).clip(RoundedCornerShape(12.dp)).background(brand.brandSoft)
                                         .indication(source, indication).padding(horizontal = 12.dp),
@@ -1382,5 +1512,144 @@ private fun PartnerSideTile(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun CampusBriefingBottomSheet(
+    state: TodayUiState.Ready,
+    onDismiss: () -> Unit,
+    onAskAi: (String) -> Unit,
+) {
+    var scope by remember { mutableStateOf(CampusBriefingScope.TODAY) }
+    val briefing = remember(state, scope) {
+        val scopedDays = if (scope == CampusBriefingScope.TODAY) {
+            state.effectiveDays.filter { it.date == state.today }
+        } else {
+            state.effectiveDays
+        }
+        CampusBriefingGenerator.generate(
+            scope = scope,
+            days = scopedDays,
+            exams = state.allExams,
+            outdoorWeatherByOccurrenceId = state.outdoorWeatherAlerts,
+            now = state.now,
+            partnerCommonFreeToday = listOfNotNull(state.partnerSummary?.nextCommonFree),
+            partnerLabel = state.partnerSummary?.partnerName.orEmpty(),
+        )
+    }
+
+    LiquidModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = briefing.scope.label,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CampusBriefingScope.entries.forEach { candidate ->
+                    LiquidFilterChip(
+                        selected = scope == candidate,
+                        onClick = { scope = candidate },
+                        label = { Text(candidate.label) },
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BriefingStatChip("课程 ${briefing.totalClasses} 节")
+                if (briefing.earlyMorningCount > 0) {
+                    BriefingStatChip("早八 ${briefing.earlyMorningCount} 天", urgent = true)
+                }
+                if (briefing.transferWarningCount > 0) {
+                    BriefingStatChip("跨楼 ${briefing.transferWarningCount} 处", urgent = true)
+                }
+                if (briefing.outdoorAdverseCount > 0) {
+                    BriefingStatChip("天气预警 ${briefing.outdoorAdverseCount} 节", urgent = true)
+                }
+                if (briefing.upcomingExamOrTaskCount > 0) {
+                    BriefingStatChip("临近 DDL ${briefing.upcomingExamOrTaskCount} 项")
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                briefing.highlights.forEach { highlight ->
+                    GlassSurface(
+                        material = GlassMaterial.CONTENT,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = highlight.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (highlight.urgent) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            if (highlight.detail.isNotBlank()) {
+                                Text(
+                                    text = highlight.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            LiquidButton(
+                onClick = { onAskAi(briefing.aiPromptText) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("交给 AI 规划")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BriefingStatChip(
+    text: String,
+    urgent: Boolean = false,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (urgent) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+        },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (urgent) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }

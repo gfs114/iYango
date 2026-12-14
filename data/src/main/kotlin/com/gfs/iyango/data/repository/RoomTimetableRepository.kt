@@ -67,7 +67,7 @@ class RoomTimetableRepository @Inject constructor(
         }
     }
 
-    /** 删除课表；学期/作息/课程/导入记录由外键级联删除。 */
+    /** 删除课表；学期/作息/课程/导入记录由外键级联删除。当前课表由用户显式切换，不自动顶替。 */
     override suspend fun delete(id: Long) {
         db.timetableDao().deleteById(id)
     }

@@ -3,6 +3,7 @@ package com.gfs.iyango.data.update
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.AppUpdateCheckState
 import com.gfs.iyango.core.domain.AppUpdateDownloadState
 import com.gfs.iyango.core.domain.AppUpdatePort
@@ -12,6 +13,8 @@ import com.gfs.iyango.core.domain.DiagnosticLogPort
 import com.gfs.iyango.core.domain.UpdateDownloadMirror
 import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.model.DiagnosticEvent
+import com.gfs.iyango.data.network.readBodyCancellable
+import com.gfs.iyango.data.network.sharedOkHttpClientBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -21,8 +24,10 @@ import java.io.RandomAccessFile
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.MessageDigest
 import java.time.Clock
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.SSLException
@@ -46,6 +51,8 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+
+internal const val FALLBACK_VERSION_NAME = "1.9"
 
 /**
  * 基于独立 [OkHttpClient] 的应用更新检测仓储。
@@ -105,8 +112,7 @@ class HttpAppUpdateRepository internal constructor(
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
 
-    @Volatile
-    private var activeDownloadToken: Long = 0L
+    private val activeDownloadToken = AtomicLong(0L)
 
     private val _state = MutableStateFlow<AppUpdateCheckState>(AppUpdateCheckState.Idle)
     override val state: StateFlow<AppUpdateCheckState> = _state.asStateFlow()
@@ -123,10 +129,16 @@ class HttpAppUpdateRepository internal constructor(
     private val _downloadState = MutableStateFlow<AppUpdateDownloadState>(AppUpdateDownloadState.Idle)
     override val downloadState: StateFlow<AppUpdateDownloadState> = _downloadState.asStateFlow()
 
-    private val _downloadMirror = MutableStateFlow(
-        UpdateDownloadMirror.fromId(prefsProvider().getString(KEY_DOWNLOAD_MIRROR, null)),
-    )
+    private val _downloadMirror = MutableStateFlow(UpdateDownloadMirror.DIRECT)
     override val downloadMirror: StateFlow<UpdateDownloadMirror> = _downloadMirror.asStateFlow()
+
+    init {
+        downloadScope.launch {
+            _downloadMirror.value = UpdateDownloadMirror.fromId(
+                prefsProvider().getString(KEY_DOWNLOAD_MIRROR, null),
+            )
+        }
+    }
 
     private val _autoCheckEnabled = MutableStateFlow(
         prefsProvider().getBoolean(KEY_AUTO_CHECK_ENABLED, true),
@@ -257,7 +269,7 @@ class HttpAppUpdateRepository internal constructor(
     }
 
     override fun startDownload(release: AppUpdateRelease) {
-        runCatching { onCacheUpcomingReleaseNotes(release) }
+        runSuspendCatching { onCacheUpcomingReleaseNotes(release) }
         val versionKey = release.versionKey
         val rawUrl = release.downloadUrl.trim()
         if (!AppUpdateManifestParser.isSafeExternalUrl(rawUrl)) {
@@ -276,8 +288,7 @@ class HttpAppUpdateRepository internal constructor(
             return
         }
 
-        val token = activeDownloadToken + 1L
-        activeDownloadToken = token
+        val token = activeDownloadToken.incrementAndGet()
         downloadJob?.cancel()
         _downloadState.value = AppUpdateDownloadState.Downloading(
             versionKey = versionKey,
@@ -295,18 +306,15 @@ class HttpAppUpdateRepository internal constructor(
                 if (!dir.exists() && !dir.mkdirs()) {
                     throw IOException("无法创建下载目录")
                 }
-                if (targetFile.exists() && targetFile.length() > 0L && hasApkMagicHeader(targetFile)) {
-                    val expectedSize = release.apkSizeBytes
-                    if (expectedSize <= 0L || targetFile.length() == expectedSize) {
-                        if (activeDownloadToken == token) {
-                            _downloadState.value = AppUpdateDownloadState.ReadyToInstall(
-                                versionKey = versionKey,
-                                apkFilePath = targetFile.absolutePath,
-                                fileSizeBytes = targetFile.length(),
-                            )
-                        }
-                        return@launch
+                if (isValidCachedApk(targetFile, release)) {
+                    if (activeDownloadToken.get() == token) {
+                        _downloadState.value = AppUpdateDownloadState.ReadyToInstall(
+                            versionKey = versionKey,
+                            apkFilePath = targetFile.absolutePath,
+                            fileSizeBytes = targetFile.length(),
+                        )
                     }
+                    return@launch
                 }
 
                 cleanCacheDirectory(dir, keepName = null)
@@ -314,7 +322,7 @@ class HttpAppUpdateRepository internal constructor(
                 val ua = "iYango/$currentVersionName (Android)"
                 var lastEmitAt = 0L
                 httpDownload(resolvedUrl, ua, partFile) { downloaded, total, speed ->
-                    if (activeDownloadToken != token) return@httpDownload
+                    if (activeDownloadToken.get() != token) return@httpDownload
                     val now = System.nanoTime()
                     if (now - lastEmitAt >= PROGRESS_THROTTLE_NANOS || (total > 0L && downloaded >= total)) {
                         lastEmitAt = now
@@ -329,14 +337,15 @@ class HttpAppUpdateRepository internal constructor(
                 }
 
                 if (!partFile.exists() || partFile.length() == 0L || !hasApkMagicHeader(partFile)) {
-                    partFile.delete()
-                    if (activeDownloadToken == token) {
-                        _downloadState.value = AppUpdateDownloadState.Failed(
-                            versionKey = versionKey,
-                            message = "下载文件无效，请切换下载源重试",
-                        )
-                    }
-                    return@launch
+                    throw IOException("下载文件无效，请切换下载源重试")
+                }
+                if (release.apkSizeBytes > 0L && partFile.length() != release.apkSizeBytes) {
+                    throw IOException("安装包大小校验失败，请重新下载")
+                }
+                if (release.apkSha256.isNotBlank() &&
+                    !sha256Hex(partFile).equals(release.apkSha256, ignoreCase = true)
+                ) {
+                    throw IOException("安装包 SHA-256 校验失败，请重新下载")
                 }
 
                 if (targetFile.exists()) targetFile.delete()
@@ -345,7 +354,7 @@ class HttpAppUpdateRepository internal constructor(
                     partFile.delete()
                 }
 
-                if (activeDownloadToken == token) {
+                if (activeDownloadToken.get() == token) {
                     _downloadState.value = AppUpdateDownloadState.ReadyToInstall(
                         versionKey = versionKey,
                         apkFilePath = targetFile.absolutePath,
@@ -359,7 +368,7 @@ class HttpAppUpdateRepository internal constructor(
                 partFile.delete()
                 val rawMsg = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.javaClass.simpleName
                 recordDiagnostic("FAILED", error.javaClass.simpleName, startedAt, rawMsg)
-                if (activeDownloadToken == token) {
+                if (activeDownloadToken.get() == token) {
                     _downloadState.value = AppUpdateDownloadState.Failed(
                         versionKey = versionKey,
                         message = formatUserFacingNetworkError(error, isDownload = true),
@@ -369,13 +378,21 @@ class HttpAppUpdateRepository internal constructor(
         }
     }
 
+    private fun isValidCachedApk(file: File, release: AppUpdateRelease): Boolean {
+        if (!file.isFile || file.length() <= 0L || !hasApkMagicHeader(file)) return false
+        if (release.apkSizeBytes > 0L && file.length() != release.apkSizeBytes) return false
+        if (release.apkSha256.isBlank()) return true
+        return runSuspendCatching { sha256Hex(file) }.getOrNull()
+            ?.equals(release.apkSha256, ignoreCase = true) == true
+    }
+
     override fun cancelDownload() {
-        activeDownloadToken += 1L
+        activeDownloadToken.incrementAndGet()
         downloadJob?.cancel()
         downloadJob = null
         _downloadState.value = AppUpdateDownloadState.Idle
         downloadScope.launch {
-            runCatching {
+            runSuspendCatching {
                 val dir = downloadCacheDirProvider()
                 dir.listFiles { file -> file.name.endsWith(".part") }?.forEach { it.delete() }
             }
@@ -502,7 +519,7 @@ class HttpAppUpdateRepository internal constructor(
         startedAt: Long,
         message: String,
     ) {
-        runCatching {
+        runSuspendCatching {
             diagnostics.record(
                 DiagnosticEvent(
                     timestamp = clock.millis(),
@@ -522,32 +539,31 @@ class HttpAppUpdateRepository internal constructor(
         const val KEY_CUSTOM_ENDPOINT = "custom_endpoint_override"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_AUTO_CHECK_ENABLED = "auto_check_enabled"
-        const val FALLBACK_VERSION_NAME = "1.6"
         const val LAUNCH_GUARD_MILLIS = 10_000L
         const val MAX_BODY_BYTES = 512 * 1024
         const val PROGRESS_THROTTLE_NANOS = 120_000_000L
         const val SPEED_WINDOW_NANOS = 400_000_000L
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            sharedOkHttpClientBuilder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .followSslRedirects(true)
+                .followSslRedirects(false)
                 .build()
         }
 
         private val downloadClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            sharedOkHttpClientBuilder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .followSslRedirects(true)
+                .followSslRedirects(false)
                 .build()
         }
 
         private fun readPackageVersion(context: Context): Pair<String, Long> {
-            val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            val info = runSuspendCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
             val name = info?.versionName ?: FALLBACK_VERSION_NAME
             val code = when {
                 info == null -> 0L
@@ -567,7 +583,7 @@ class HttpAppUpdateRepository internal constructor(
 
         private fun hasApkMagicHeader(file: File): Boolean {
             if (!file.isFile || file.length() < 4L) return false
-            return runCatching {
+            return runSuspendCatching {
                 RandomAccessFile(file, "r").use { raf ->
                     val magic = ByteArray(4)
                     val read = raf.read(magic)
@@ -580,6 +596,19 @@ class HttpAppUpdateRepository internal constructor(
             }.getOrDefault(false)
         }
 
+        private fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            file.inputStream().buffered().use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+
         private fun cleanCacheDirectory(dir: File, keepName: String?) {
             dir.listFiles()?.forEach { file ->
                 if (file.name != keepName && (file.name.endsWith(".apk") || file.name.endsWith(".part"))) {
@@ -588,60 +617,36 @@ class HttpAppUpdateRepository internal constructor(
             }
         }
 
-        private suspend fun defaultHttpGet(url: String, userAgent: String): String {
-            val acceptHeader = if (url.substringBefore('?').endsWith(".atom", ignoreCase = true)) {
-                "application/atom+xml, application/xml;q=0.9, */*;q=0.8"
-            } else {
-                "application/json"
-            }
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", acceptHeader)
-                .header("User-Agent", userAgent)
-                .get()
-                .build()
-            return suspendCancellableCoroutine { continuation ->
-                val call = httpClient.newCall(request)
-                continuation.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (continuation.isActive) {
-                            continuation.resumeWithException(e)
+        private suspend fun defaultHttpGet(url: String, userAgent: String): String =
+            withContext(Dispatchers.IO) {
+                val acceptHeader = if (url.substringBefore('?').endsWith(".atom", ignoreCase = true)) {
+                    "application/atom+xml, application/xml;q=0.9, */*;q=0.8"
+                } else {
+                    "application/json"
+                }
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", acceptHeader)
+                    .header("User-Agent", userAgent)
+                    .get()
+                    .build()
+                httpClient.newCall(request).readBodyCancellable { res ->
+                    if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    res.body.byteStream().use { stream ->
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read <= 0) break
+                            if (output.size() + read > MAX_BODY_BYTES) {
+                                throw IOException("更新清单体积超出限制")
+                            }
+                            output.write(buffer, 0, read)
                         }
                     }
-
-                    override fun onResponse(call: Call, response: Response) {
-                        response.use { res ->
-                            if (!res.isSuccessful) {
-                                if (continuation.isActive) {
-                                    continuation.resumeWithException(IOException("HTTP ${res.code}"))
-                                }
-                                return
-                            }
-                            val body = res.body
-                            val output = ByteArrayOutputStream()
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            body.byteStream().use { stream ->
-                                while (true) {
-                                    val read = stream.read(buffer)
-                                    if (read <= 0) break
-                                    if (output.size() + read > MAX_BODY_BYTES) {
-                                        if (continuation.isActive) {
-                                            continuation.resumeWithException(IOException("更新清单体积超出限制"))
-                                        }
-                                        return
-                                    }
-                                    output.write(buffer, 0, read)
-                                }
-                            }
-                            if (continuation.isActive) {
-                                continuation.resume(output.toByteArray().toString(Charsets.UTF_8))
-                            }
-                        }
-                    }
-                })
+                    output.toByteArray().toString(Charsets.UTF_8)
+                }
             }
-        }
 
         private suspend fun defaultHttpDownload(
             url: String,

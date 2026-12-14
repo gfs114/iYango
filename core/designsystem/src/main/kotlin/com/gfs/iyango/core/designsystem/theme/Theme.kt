@@ -124,7 +124,8 @@ private fun buildColorScheme(
         primary = accent,
         onPrimary = brand.onBrand,
         primaryContainer = brand.brandSoft,
-        onPrimaryContainer = brand.onBrand,
+        // 15% 洗色底上必须用强调色本身（旧值 brand.onBrand 在浅色模式为纯白，约 1.3:1）。
+        onPrimaryContainer = accent,
         surfaceTint = accent,
         // 语义槽位：baseline §1.2 浅深表
         background = background,

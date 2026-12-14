@@ -10,11 +10,14 @@ import com.gfs.iyango.core.domain.AiExtendedApiPort
 import com.gfs.iyango.core.domain.AiScheduleImportPort
 import com.gfs.iyango.core.domain.AiUsageStorePort
 import com.gfs.iyango.core.domain.AiVoiceNetworkPort
+import com.gfs.iyango.core.domain.ApkInstallPort
 import com.gfs.iyango.core.domain.AppSettingsPort
 import com.gfs.iyango.core.domain.AppUpdatePort
 import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
 import com.gfs.iyango.core.domain.AutoSilentPlatformPort
 import com.gfs.iyango.core.domain.BingWallpaperPort
+import com.gfs.iyango.core.domain.BiometricPromptPort
+import com.gfs.iyango.core.domain.DefaultPrivacyLockSession
 import com.gfs.iyango.core.domain.HolidayRepositoryPort
 import com.gfs.iyango.core.domain.CalendarCoordinatorPort
 import com.gfs.iyango.core.domain.CalendarPlatformPort
@@ -33,6 +36,8 @@ import com.gfs.iyango.core.domain.GradeNotificationPort
 import com.gfs.iyango.core.domain.GradeQueryPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.GalleryExportPort
+import com.gfs.iyango.core.domain.OutdoorWeatherSchedulerPort
+import com.gfs.iyango.core.domain.PrivacyLockSessionPort
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderPlatformPort
@@ -45,25 +50,31 @@ import com.gfs.iyango.core.domain.SchoolTimetablePort
 import com.gfs.iyango.core.domain.SchoolTimetableSyncPort
 import com.gfs.iyango.core.domain.SettingsBackupPort
 import com.gfs.iyango.core.domain.SyncHistoryPort
+import com.gfs.iyango.core.domain.SystemEntryPinPort
 import com.gfs.iyango.core.domain.SystemMappingPort
 import com.gfs.iyango.core.domain.ThemeSettingsPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.domain.VoicePlatformPort
 import com.gfs.iyango.core.domain.WallpaperStore
+import com.gfs.iyango.core.domain.WeatherRepositoryPort
 import com.gfs.iyango.core.domain.WebDavCredentialStore
 import com.gfs.iyango.core.domain.WebDavSyncPort
 import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.domain.WidgetConfigPort
 import com.gfs.iyango.platform.android.AndroidAiCredentialStore
 import com.gfs.iyango.platform.android.AndroidAiUsageStore
+import com.gfs.iyango.platform.android.AndroidApkInstaller
 import com.gfs.iyango.platform.android.AndroidAutoSilentPlatform
+import com.gfs.iyango.platform.android.AndroidBiometricPromptManager
 import com.gfs.iyango.platform.android.AndroidCalendarPlatform
 import com.gfs.iyango.platform.android.AndroidCustomFontStore
 import com.gfs.iyango.platform.android.AndroidGalleryExport
 import com.gfs.iyango.platform.android.AndroidGradeCheckScheduler
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
+import com.gfs.iyango.platform.android.AndroidOutdoorWeatherScheduler
 import com.gfs.iyango.platform.android.AndroidReminderPlatform
 import com.gfs.iyango.platform.android.AndroidSchoolCredentialStore
+import com.gfs.iyango.platform.android.AndroidSystemEntryPinManager
 import com.gfs.iyango.platform.android.AndroidVoicePlatform
 import com.gfs.iyango.platform.android.AndroidWallpaperStore
 import com.gfs.iyango.platform.android.AndroidWebDavCredentialStore
@@ -87,6 +98,7 @@ import com.gfs.iyango.data.repository.FileTermBrowseCache
 import com.gfs.iyango.data.repository.FileDiagnosticLog
 import com.gfs.iyango.data.repository.HttpBingWallpaperRepository
 import com.gfs.iyango.data.repository.HttpWebDavSyncRepository
+import com.gfs.iyango.data.repository.OpenMeteoWeatherRepository
 import com.gfs.iyango.data.repository.YguGradeQueryRepository
 import com.gfs.iyango.data.repository.IYangoDatabaseProvider
 import com.gfs.iyango.data.repository.RoomAdjustmentRepository
@@ -385,7 +397,39 @@ abstract class AppBindings {
     @Singleton
     abstract fun bindWebDavSyncPort(impl: HttpWebDavSyncRepository): WebDavSyncPort
 
+    /** 应用内一键固定桌面小组件与系统快捷磁贴端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindSystemEntryPinPort(impl: AndroidSystemEntryPinManager): SystemEntryPinPort
+
+    /** 系统原生生物识别 / 设备锁屏验证端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindBiometricPromptPort(impl: AndroidBiometricPromptManager): BiometricPromptPort
+
+    /** 应用内 PackageInstaller.Session APK 自更新安装端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindApkInstallPort(impl: AndroidApkInstaller): ApkInstallPort
+
+    /** 户外课免 Key Open-Meteo 气象查询端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindWeatherRepositoryPort(impl: OpenMeteoWeatherRepository): WeatherRepositoryPort
+
+    /** 户外课恶劣天气后台周期检查调度端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindOutdoorWeatherSchedulerPort(
+        impl: AndroidOutdoorWeatherScheduler,
+    ): OutdoorWeatherSchedulerPort
+
     companion object {
+
+        /** 进程级隐私锁解锁态会话（退后台 30 秒自动过期重锁）。 */
+        @Provides
+        @Singleton
+        fun providePrivacyLockSessionPort(): PrivacyLockSessionPort = DefaultPrivacyLockSession()
 
         /** 全应用统一时钟（可测试性：时间比较必须走 Clock 注入）。 */
         @Provides

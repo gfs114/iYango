@@ -52,6 +52,7 @@ class DefaultAutoSilentCoordinator @Inject constructor(
 ) : AutoSilentCoordinatorPort {
 
     private val mutex = Mutex()
+    private var lastAppliedMode: AutoSilentMode? = null
     private val _status = MutableStateFlow(AutoSilentStatus())
     override val status: StateFlow<AutoSilentStatus> = _status.asStateFlow()
 
@@ -94,7 +95,8 @@ class DefaultAutoSilentCoordinator @Inject constructor(
         val settings = appSettings.reminderSettings.first().sanitized()
         val policyGranted = platform.hasPolicyAccess()
         if (settings.autoSilentMode == AutoSilentMode.OFF) {
-            platform.cancelAllAndRestore()
+            if (lastAppliedMode != AutoSilentMode.OFF) platform.cancelAllAndRestore()
+            lastAppliedMode = AutoSilentMode.OFF
             _status.value = AutoSilentStatus(
                 mode = AutoSilentMode.OFF,
                 policyAccessGranted = policyGranted,
@@ -108,10 +110,9 @@ class DefaultAutoSilentCoordinator @Inject constructor(
 
         val now = LocalDateTime.now(clock)
         val today = now.toLocalDate()
-        val occurrences = (0 until HORIZON_DAYS).flatMap { offset ->
-            runCatching { effectiveSchedule.resolveDay(today.plusDays(offset.toLong())).occurrences }
-                .getOrDefault(emptyList())
-        }
+        val occurrences = effectiveSchedule.resolveSelectedRange(
+            today..today.plusDays(HORIZON_DAYS - 1L),
+        ).flatMap { it.occurrences }
         val windows = AutoSilentPlanner.plan(
             occurrences = occurrences,
             settings = settings,
@@ -120,6 +121,7 @@ class DefaultAutoSilentCoordinator @Inject constructor(
             isHolidayOffDay = { holidayRepository.isHolidayOffDay(it) },
         )
         platform.schedule(windows, settings.autoSilentMode)
+        lastAppliedMode = settings.autoSilentMode
         val nowMillis = clock.millis()
         val activeName = windows.firstOrNull { nowMillis in it.startAtMillis until it.endAtMillis }?.courseName
         _status.value = AutoSilentStatus(

@@ -3,6 +3,7 @@ package com.gfs.iyango.feature.main.today
 import com.gfs.iyango.core.domain.BuildingTransferWarning
 import com.gfs.iyango.core.domain.CourseOccurrence
 import com.gfs.iyango.core.domain.CourseStatus
+import com.gfs.iyango.core.domain.OutdoorWeatherAlert
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -16,6 +17,7 @@ data class OccurrenceRow(
     val occurrence: CourseOccurrence,
     val status: CourseStatus,
     val transferWarning: BuildingTransferWarning? = null,
+    val outdoorWeather: OutdoorWeatherAlert? = null,
 ) {
     val startText: String get() = occurrence.startMinute?.toClockText() ?: "--:--"
     val endText: String get() = occurrence.endMinute?.toClockText() ?: "--:--"

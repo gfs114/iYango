@@ -65,7 +65,6 @@ object GradeChangeDetector {
         val prevByKey = normalizedPrev.associateBy { it.stableKey }
 
         val items = mutableListOf<GradeChangeItem>()
-        val dedupeKeys = linkedSetOf<String>()
 
         for (record in normalizedNew) {
             val newScore = record.scoreText.trim()
@@ -87,7 +86,6 @@ object GradeChangeDetector {
                 previousScoreText = if (kind == GradeChangeKind.SCORE_UPDATED) oldScore else "",
                 dedupeKey = dedupeKey,
             )
-            dedupeKeys += dedupeKey
         }
 
         if (items.isEmpty()) return null
@@ -100,20 +98,24 @@ object GradeChangeDetector {
             includeOptional = includeOptional,
         )
 
-        val summaryTitle = buildTitle(items)
-        val expandedLines = buildExpandedLines(items, gpaSummary)
+        return notificationPayload(accountKey, partition, items, gpaSummary)
+    }
 
-        return GradeChangeNotificationPayload(
+    fun notificationPayload(
+        accountKey: String,
+        partition: String,
+        items: List<GradeChangeItem>,
+        gpaSummary: GradeGpaDeltaSummary?,
+    ): GradeChangeNotificationPayload = GradeChangeNotificationPayload(
             accountKey = accountKey,
             partition = partition,
             items = items,
             gpaSummary = gpaSummary,
-            summaryTitle = summaryTitle,
-            expandedLines = expandedLines,
+            summaryTitle = buildTitle(items),
+            expandedLines = buildExpandedLines(items, gpaSummary),
             publicLockscreenText = "有新的成绩发布，解锁查看详情",
-            dedupeKeys = dedupeKeys,
+            dedupeKeys = items.mapTo(linkedSetOf()) { it.dedupeKey },
         )
-    }
 
     /** 兼容全学期 `*` 分区：优先保留自身真实学期，否则从 `ygu:<semester>|...` 中提取。 */
     fun resolveRealSemester(record: GradeRecord): String {

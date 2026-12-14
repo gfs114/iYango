@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.BuiltArtifactsLoader
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -23,8 +26,8 @@ android {
         applicationId = "com.gfs.iyango"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.6"
+        versionCode = 13
+        versionName = "1.9"
     }
 
     signingConfigs {
@@ -44,9 +47,11 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlinx.**", "okhttp3.**", "okio.**")
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
@@ -62,6 +67,21 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    androidResources {
+        localeFilters += listOf("zh", "zh-rCN", "en")
+    }
+    packaging {
+        resources {
+            excludes += setOf(
+                "DebugProbesKt.bin",
+                "META-INF/*.version",
+                "META-INF/*.kotlin_module",
+                "META-INF/NOTICE*",
+                "META-INF/LICENSE*",
+                "kotlin/**",
+            )
+        }
     }
     testOptions.unitTests.isIncludeAndroidResources = true
     compileOptions {
@@ -81,30 +101,48 @@ composeCompiler {
     stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
 }
 
-// AGP 9 不再提供 outputFileName：assembleRelease 结束后把产物改名为 iYango-release*.apk。
-// 配置缓存兼容：DirectoryProperty 可序列化，任务类不捕获脚本对象引用。
+// 发布副本放到独立目录，保留原始 APK 与 output-metadata.json 的对应关系。
 abstract class RenameReleaseApkTask : DefaultTask() {
-    @get:Internal
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val apkDir: DirectoryProperty
 
+    @get:Internal
+    abstract val artifactsLoader: Property<BuiltArtifactsLoader>
+
+    @get:OutputDirectory
+    abstract val releaseDir: DirectoryProperty
+
     @TaskAction
-    fun rename() {
-        val dir = apkDir.get().asFile
-        dir.listFiles { file -> file.isFile && file.name.startsWith("app-release") }
-            ?.forEach { file ->
-                val target = File(dir, file.name.replaceFirst("app-release", "iYango-release"))
-                if (!file.renameTo(target)) {
-                    file.copyTo(target, overwrite = true)
-                    file.delete()
-                }
-            }
+    fun copyReleaseApks() {
+        val apks = requireNotNull(artifactsLoader.get().load(apkDir.get())) {
+            "未找到 Release APK 的构建元数据"
+        }.elements.map { File(it.outputFile) }
+        check(apks.isNotEmpty() && apks.all { it.isFile && it.name.endsWith(".apk") }) {
+            "Release APK 构建产物不完整"
+        }
+        val targetDir = releaseDir.get().asFile
+        targetDir.mkdirs()
+        val targetNames = apks.map { it.name.replaceFirst("app-release", "iYango-release") }
+        apks.zip(targetNames).forEach { (apk, name) -> apk.copyTo(File(targetDir, name), overwrite = true) }
+        targetDir.listFiles { file ->
+            file.isFile && file.name.startsWith("iYango-release") && file.name.endsWith(".apk") &&
+                file.name !in targetNames
+        }?.forEach { check(it.delete()) { "无法移除旧 APK：${it.name}" } }
     }
 }
 
 val renameReleaseApk = tasks.register<RenameReleaseApkTask>("renameReleaseApk") {
     group = "build"
-    description = "把 app-release*.apk 重命名为 iYango-release*.apk"
-    apkDir.set(layout.buildDirectory.dir("outputs/apk/release"))
+    description = "把发布 APK 复制为 iYango-release*.apk，不修改 AGP 原始产物"
+    releaseDir.set(layout.buildDirectory.dir("outputs/release"))
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    renameReleaseApk.configure {
+        apkDir.set(variant.artifacts.get(SingleArtifact.APK))
+        artifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
+    }
 }
 
 tasks.matching { it.name == "assembleRelease" }.configureEach {
@@ -121,6 +159,9 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.fragment.ktx)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
@@ -130,6 +171,8 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.ext.compiler)
     implementation(libs.androidx.appfunctions)
     ksp(libs.androidx.appfunctions.compiler)
     // MainActivity 的 ThemeViewModel 经 hiltViewModel() 获取。

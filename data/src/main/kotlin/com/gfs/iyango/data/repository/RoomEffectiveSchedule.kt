@@ -88,24 +88,27 @@ class RoomEffectiveSchedule @Inject constructor(
                 db.occurrenceAdjustmentDao().observeByTimetable(timetableId),
                 db.temporaryDayDao().observeByTimetable(timetableId),
             ) { semester, slots, courses, adjustments, temporaryDays ->
-                resolveTable(
-                    timetable = timetable,
-                    semester = semester?.toModel(),
-                    timeSlots = slots.map { it.toModel() },
-                    courses = courses.map { it.toModel() },
-                    adjustments = adjustments.map { it.toModel() },
-                    temporaryDays = temporaryDays.map { it.toModel() },
-                    range = range,
-                )
+                db.withTransaction {
+                    resolveTable(
+                        timetable = timetable,
+                        semester = semester?.toModel(),
+                        timeSlots = slots.map { it.toModel() },
+                        courses = courses.map { it.toModel() },
+                        adjustments = adjustments.map { it.toModel() },
+                        temporaryDays = temporaryDays.map { it.toModel() },
+                        range = range,
+                    )
+                }
             }
         }
 
     override suspend fun resolveRange(
         timetableId: Long,
         range: ClosedRange<LocalDate>,
-    ): List<CourseOccurrence> {
-        val timetable = db.timetableDao().getById(timetableId)?.toModel() ?: return emptyList()
-        return resolveTable(
+    ): List<CourseOccurrence> = db.withTransaction {
+        val timetable = db.timetableDao().getById(timetableId)?.toModel()
+            ?: return@withTransaction emptyList()
+        resolveTable(
             timetable = timetable,
             semester = db.semesterDao().getCurrent(timetableId)?.toModel(),
             timeSlots = db.timeSlotDao().getByTimetable(timetableId).map { it.toModel() },
@@ -119,11 +122,11 @@ class RoomEffectiveSchedule @Inject constructor(
     override suspend fun resolveDay(date: LocalDate): EffectiveScheduleDay =
         resolveSelectedRange(date..date).first()
 
-    override suspend fun timetableForDate(date: LocalDate): Timetable? {
-        val current = db.timetableDao().observeCurrent().first()?.toModel()
-        val all = db.timetableDao().observeAll().first().map { it.toModel() }
+    override suspend fun timetableForDate(date: LocalDate): Timetable? = db.withTransaction {
+        val all = db.timetableDao().getAll().map { it.toModel() }
+        val current = all.firstOrNull { it.isCurrent }
         val semesters = db.semesterDao().getAll().map { it.toModel() }
-        return EffectiveTimetableSelector.selectForDate(date, current, all) { id ->
+        EffectiveTimetableSelector.selectForDate(date, current, all) { id ->
             currentSemester(semesters, id)
         }
     }
@@ -131,12 +134,13 @@ class RoomEffectiveSchedule @Inject constructor(
     override suspend fun resolveTimetableRange(
         timetableId: Long,
         range: ClosedRange<LocalDate>,
-    ): List<CourseOccurrence> {
-        val timetable = db.timetableDao().getById(timetableId)?.toModel() ?: return emptyList()
+    ): List<CourseOccurrence> = db.withTransaction {
+        val timetable = db.timetableDao().getById(timetableId)?.toModel()
+            ?: return@withTransaction emptyList()
         val semester = db.semesterDao().getCurrent(timetableId)?.toModel()
         val timeSlots = db.timeSlotDao().getByTimetable(timetableId).map { it.toModel() }
         val courses = db.courseDao().getAllByTimetable(timetableId).map { it.toModel() }
-        return resolveTable(
+        resolveTable(
             timetable = timetable,
             semester = semester,
             timeSlots = timeSlots,

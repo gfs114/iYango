@@ -892,7 +892,7 @@ private fun CategoryLivePreview(
                         .background(Color(0xFF3B82F6).copy(alpha = 0.72f))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text("高等数学 · A302", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text("高等数学，A302", style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
                 Box(
                     Modifier
@@ -901,7 +901,7 @@ private fun CategoryLivePreview(
                         .background(Color(0xFF10B981).copy(alpha = 0.72f))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text("软件工程 · 实验楼", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text("软件工程，实验楼", style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }
         }
@@ -947,8 +947,8 @@ private fun CategoryLivePreview(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text("今日课程概览", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("08:00 高等数学 · @明理楼 A101", style = MaterialTheme.typography.bodySmall)
-                            Text("14:00 操作系统 · @信息楼 B301", style = MaterialTheme.typography.labelSmall)
+                            Text("08:00 高等数学，@明理楼 A101", style = MaterialTheme.typography.bodySmall)
+                            Text("14:00 操作系统，@信息楼 B301", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -1074,7 +1074,7 @@ private fun CategorySelectorCard(
                 }
             }
             Text(
-                text = "当前：${selected.title} · ${selected.subtitle}",
+                text = "当前：${selected.title}，${selected.subtitle}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1448,7 +1448,7 @@ private fun ParamRowByMode(
                             if (isError) {
                                 "请输入 $minText ~ $maxText$unitSuffix 之间的有效数值"
                             } else {
-                                "当前项目默认 $defaultText$unitSuffix · 范围 $minText ~ $maxText"
+                                "当前项目默认 $defaultText$unitSuffix，范围 $minText ~ $maxText"
                             },
                         )
                     },

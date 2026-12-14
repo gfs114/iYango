@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.VisibleForTesting
+import androidx.fragment.app.FragmentActivity
 import com.gfs.iyango.feature.main.IYangoSecondaryPage
 import com.gfs.iyango.feature.main.SecondaryPageRoute
 import dagger.hilt.android.AndroidEntryPoint
@@ -25,7 +25,7 @@ import dagger.hilt.android.AndroidEntryPoint
  * （启动 Intent 不加 `FLAG_ACTIVITY_SINGLE_TOP`，保证二级页跳三级页不被吞）。
  */
 @AndroidEntryPoint
-class SecondaryPageActivity : ComponentActivity() {
+class SecondaryPageActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -36,6 +36,7 @@ class SecondaryPageActivity : ComponentActivity() {
             finish()
             return
         }
+        consumePendingDrop(route.route)
         setContent {
             IYangoActivityHost { settings, onThemeSettingsChange ->
                 IYangoSecondaryPage(
@@ -47,6 +48,7 @@ class SecondaryPageActivity : ComponentActivity() {
                 )
             }
         }
+        installContentDropTarget(route.route)
     }
 
     companion object {

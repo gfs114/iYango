@@ -252,10 +252,9 @@ class DefaultCalendarCoordinator @Inject constructor(
 
         val now = LocalDateTime.now(clock)
         val today = now.toLocalDate()
-        val occurrences = (0 until HORIZON_DAYS).flatMap { offset ->
-            runCatching { effectiveSchedule.resolveDay(today.plusDays(offset.toLong())).occurrences }
-                .getOrDefault(emptyList())
-        }
+        val occurrences = effectiveSchedule.resolveSelectedRange(
+            today..today.plusDays(HORIZON_DAYS - 1L),
+        ).flatMap { it.occurrences }
         val (plans, skipped) = CalendarEventPlanner.plan(occurrences, clock.zone)
         val existing = mappings.all(SystemMappingKind.CALENDAR, ownerId).associateBy { it.occurrenceId }
         val failures = mutableListOf<String>()

@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.domain.CalendarClearResult
 import com.gfs.iyango.core.domain.GradeCheckOutcome
 import com.gfs.iyango.core.domain.ReminderCourseOption
+import com.gfs.iyango.core.domain.WallpaperScheduler
 import com.gfs.iyango.core.model.AutoSilentMode
 import java.time.Instant
 import java.time.ZoneId
@@ -578,6 +579,36 @@ fun ReminderCalendarScreen(
                                     onCheckedChange = { checked ->
                                         viewModel.setAutoSilentCourseExempt(course.key, checked)
                                     },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SectionCard(title = "户外课天气提醒") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingSwitchRow(
+                        title = "今日页展示户外课天气",
+                        checked = state.outdoorWeatherEnabled,
+                        onCheckedChange = viewModel::setOutdoorWeatherEnabled,
+                    )
+                    if (state.outdoorWeatherEnabled) {
+                        SettingSwitchRow(
+                            title = "恶劣天气后台提醒",
+                            checked = state.outdoorWeatherNotifyEnabled,
+                            onCheckedChange = viewModel::setOutdoorWeatherNotifyEnabled,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WallpaperScheduler.SolarCities.forEach { city ->
+                                LiquidFilterChip(
+                                    selected = state.outdoorWeatherCityId == city.id,
+                                    onClick = { viewModel.setOutdoorWeatherCityId(city.id) },
+                                    label = { Text(city.name) },
                                 )
                             }
                         }

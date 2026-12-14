@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -122,13 +123,48 @@ private val V16_SHOWCASE_SCENES = listOf(
     ),
 )
 
-private val ShowcaseEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+internal val ShowcaseEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** 仅已编排实机一镜到底舞台的版本启用演示舞台；后续小版本自动回退分组文字更新页。 */
-internal fun supportsOneShotShowcase(release: WhatsNewRelease): Boolean {
+internal fun isV16Showcase(release: WhatsNewRelease): Boolean {
     if (release.versionCode == 10L) return true
     val clean = release.versionName.trim().removePrefix("v").removePrefix("V")
     return clean == "1.6" || clean.startsWith("1.6-")
+}
+
+internal fun isV19Showcase(release: WhatsNewRelease): Boolean {
+    if (release.versionCode == 13L) return true
+    val clean = release.versionName.trim().removePrefix("v").removePrefix("V")
+    return clean == "1.9" || clean.startsWith("1.9-")
+}
+
+/** 仅已编排实机一镜到底舞台的版本启用演示舞台；其余版本自动回退分组文字更新页。 */
+internal fun supportsOneShotShowcase(release: WhatsNewRelease): Boolean =
+    isV16Showcase(release) || isV19Showcase(release)
+
+/** 按目标版本分发对应的更新后一镜到底实机演示舞台。 */
+@Composable
+internal fun WhatsNewOneShotStage(
+    release: WhatsNewRelease,
+    contentProgress: () -> Float,
+    iconAlpha: () -> Float,
+    onIconBoundsChanged: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (isV19Showcase(release)) {
+        WhatsNewOneShotV19Stage(
+            contentProgress = contentProgress,
+            iconAlpha = iconAlpha,
+            onIconBoundsChanged = onIconBoundsChanged,
+            modifier = modifier,
+        )
+    } else {
+        WhatsNewOneShotV16Stage(
+            contentProgress = contentProgress,
+            iconAlpha = iconAlpha,
+            onIconBoundsChanged = onIconBoundsChanged,
+            modifier = modifier,
+        )
+    }
 }
 
 /**
@@ -138,7 +174,7 @@ internal fun supportsOneShotShowcase(release: WhatsNewRelease): Boolean {
  * - 镜头 3 嵌入真实 `LiquidToggle` / `LiquidSlider` 与卡片拖拽，同步触发真机 `AppHaptics` 触感并可直接上手试玩。
  */
 @Composable
-internal fun WhatsNewOneShotStage(
+private fun WhatsNewOneShotV16Stage(
     contentProgress: () -> Float,
     iconAlpha: () -> Float,
     onIconBoundsChanged: (Rect) -> Unit,
@@ -174,6 +210,10 @@ internal fun WhatsNewOneShotStage(
     val cursorY = remember { Animatable(0.50f) }
     val cursorAlpha = remember { Animatable(0f) }
     val cursorTapPulse = remember { Animatable(0f) }
+    // 动态记录当前微缩机身高度（dp），确保虚拟指尖在不同屏幕高度下均精准落在目标控件正中。
+    var stagePhoneHeightDp by remember { mutableFloatStateOf(540f) }
+
+    fun yAtDp(dpFromTop: Float): Float = (dpFromTop / stagePhoneHeightDp.coerceAtLeast(320f)).coerceIn(0.06f, 0.94f)
 
     suspend fun moveCursorTo(x: Float, y: Float, durationMs: Int = 420) {
         coroutineScopeMove(cursorX, cursorY, x, y, durationMs)
@@ -189,10 +229,11 @@ internal fun WhatsNewOneShotStage(
         monochromeEnabled = false
         cursorAlpha.snapTo(0f)
         delay(initialDelayMs)
+        val pillY = yAtDp(stagePhoneHeightDp - 52f)
         cursorX.snapTo(0.68f)
-        cursorY.snapTo(0.72f)
+        cursorY.snapTo((pillY - 0.14f).coerceAtLeast(0.52f))
         cursorAlpha.animateTo(1f, tween(220))
-        moveCursorTo(0.50f, 0.85f, durationMs = 360)
+        moveCursorTo(0.50f, pillY, durationMs = 360)
         tapCursor()
         monochromeEnabled = true
         haptics.perform(AppHaptic.TOGGLE_ON)
@@ -205,12 +246,13 @@ internal fun WhatsNewOneShotStage(
         rippleProgress.snapTo(1f)
         cursorAlpha.snapTo(0f)
         delay(240)
+        val orbY = yAtDp(101f)
         cursorX.snapTo(0.24f)
-        cursorY.snapTo(0.24f)
+        cursorY.snapTo((orbY + 0.04f).coerceAtMost(0.35f))
         cursorAlpha.animateTo(1f, tween(200))
         val orbXs = listOf(0.41f, 0.59f, 0.77f)
         for ((step, targetX) in orbXs.withIndex()) {
-            moveCursorTo(targetX, 0.22f, durationMs = 320)
+            moveCursorTo(targetX, orbY, durationMs = 320)
             tapCursor()
             dynamicPaletteIndex = step + 1
             haptics.perform(AppHaptic.SEGMENT_TICK)
@@ -227,10 +269,11 @@ internal fun WhatsNewOneShotStage(
         flyCardProgress.snapTo(0f)
         cursorAlpha.snapTo(0f)
         delay(260)
+        val saveBtnY = yAtDp(stagePhoneHeightDp - 51f)
         cursorX.snapTo(0.60f)
-        cursorY.snapTo(0.72f)
+        cursorY.snapTo((saveBtnY - 0.14f).coerceAtLeast(0.52f))
         cursorAlpha.animateTo(1f, tween(200))
-        moveCursorTo(0.50f, 0.86f, durationMs = 340)
+        moveCursorTo(0.50f, saveBtnY, durationMs = 340)
         tapCursor()
         flyCardProgress.animateTo(1f, tween(520, easing = ShowcaseEase))
         gallerySaved = true
@@ -246,33 +289,37 @@ internal fun WhatsNewOneShotStage(
         demoDraggingCard = false
         cursorAlpha.snapTo(0f)
         delay(280)
+        val toggleY = yAtDp(79f)
+        val sliderY = yAtDp(188f)
+        val row1Y = yAtDp(254f)
+        val row2Y = yAtDp(312f)
         // 1) 拨动真实 LiquidToggle
-        cursorX.snapTo(0.72f)
-        cursorY.snapTo(0.32f)
+        cursorX.snapTo(0.70f)
+        cursorY.snapTo((toggleY + 0.08f).coerceAtMost(0.40f))
         cursorAlpha.animateTo(1f, tween(200))
-        moveCursorTo(0.76f, 0.24f, durationMs = 280)
+        moveCursorTo(0.77f, toggleY, durationMs = 280)
         tapCursor()
         demoToggleChecked = true
         haptics.perform(AppHaptic.TOGGLE_ON)
         delay(360)
 
         // 2) 拖动真实 LiquidSlider 跨刻度
-        moveCursorTo(0.32f, 0.45f, durationMs = 320)
+        moveCursorTo(0.32f, sliderY, durationMs = 320)
         haptics.perform(AppHaptic.DRAG_START)
         val stops = listOf(0.45f, 0.62f, 0.78f)
         for (stop in stops) {
-            moveCursorTo(0.18f + stop * 0.64f, 0.45f, durationMs = 210)
+            moveCursorTo(0.18f + stop * 0.64f, sliderY, durationMs = 210)
             demoSliderValue = stop
             haptics.perform(AppHaptic.SEGMENT_TICK)
         }
         delay(340)
 
         // 3) 长按拖拽微缩卡片换位
-        moveCursorTo(0.50f, 0.66f, durationMs = 300)
+        moveCursorTo(0.50f, row1Y, durationMs = 300)
         demoDraggingCard = true
         haptics.perform(AppHaptic.DRAG_START)
         delay(180)
-        moveCursorTo(0.50f, 0.80f, durationMs = 340)
+        moveCursorTo(0.50f, row2Y, durationMs = 340)
         demoCardsSwapped = true
         haptics.perform(AppHaptic.SEGMENT_TICK)
         delay(180)
@@ -343,11 +390,17 @@ internal fun WhatsNewOneShotStage(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = true)
-                .heightIn(min = 290.dp, max = 440.dp),
+                .heightIn(min = 320.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val phoneHeight = (maxHeight - 8.dp).coerceIn(284.dp, 420.dp)
-            val phoneWidth = (phoneHeight * 0.61f).coerceIn(206.dp, 266.dp)
+            val maxPhoneWidth = (maxWidth - 48.dp).coerceIn(240.dp, 356.dp)
+            val maxPhoneHeight = (maxHeight - 8.dp).coerceIn(320.dp, 596.dp)
+            val aspect = 0.575f
+            val phoneHeight = minOf(maxPhoneHeight, maxPhoneWidth / aspect)
+            val phoneWidth = phoneHeight * aspect
+            SideEffect {
+                stagePhoneHeightDp = phoneHeight.value
+            }
 
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -405,9 +458,9 @@ internal fun WhatsNewOneShotStage(
                     Box(
                         modifier = Modifier
                             .size(width = phoneWidth, height = phoneHeight)
-                            .clip(RoundedCornerShape(34.dp))
-                            .padding(horizontal = 14.dp)
-                            .padding(top = 40.dp, bottom = 22.dp),
+                            .clip(RoundedCornerShape(38.dp))
+                            .padding(horizontal = 18.dp)
+                            .padding(top = 46.dp, bottom = 26.dp),
                     ) {
                         Scene3InteractiveHitOverlay(
                             accent = animatedAccent,
@@ -507,7 +560,7 @@ internal fun WhatsNewOneShotStage(
     }
 }
 
-private suspend fun coroutineScopeMove(
+internal suspend fun coroutineScopeMove(
     animX: Animatable<Float, *>,
     animY: Animatable<Float, *>,
     targetX: Float,
@@ -547,7 +600,7 @@ private fun MiniPhoneStageFrame(
     cursorTapPulse: () -> Float,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(34.dp)
+    val shape = RoundedCornerShape(38.dp)
 
     Box(
         modifier = Modifier
@@ -577,28 +630,28 @@ private fun MiniPhoneStageFrame(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
                 .graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "18:20",
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colorScheme.onSurface.copy(alpha = 0.72f),
             )
             Box(
                 modifier = Modifier
-                    .width(42.dp)
-                    .height(10.dp)
+                    .width(50.dp)
+                    .height(12.dp)
                     .clip(CircleShape)
                     .background(colorScheme.onSurface.copy(alpha = 0.16f)),
             )
             Box(
                 modifier = Modifier
-                    .width(16.dp)
-                    .height(8.dp)
+                    .width(18.dp)
+                    .height(9.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .border(1.dp, colorScheme.onSurface.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
                     .padding(1.5.dp)
@@ -610,8 +663,8 @@ private fun MiniPhoneStageFrame(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp)
-                .padding(top = 40.dp, bottom = 22.dp),
+                .padding(horizontal = 18.dp)
+                .padding(top = 46.dp, bottom = 26.dp),
         ) {
             // 镜头 0：桌面单色主题图标（progress: 0 -> 1 推镜放大淡出进入应用内）
             val s0Alpha = (1f - progress * 1.85f).coerceIn(0f, 1f)
@@ -767,20 +820,20 @@ private fun Scene0LauncherDesktop(
         // 3x3 微缩桌面，正中为 iYango 图标（直接承接系统 SplashScreen 图标飞入落位）
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 modifier = Modifier.graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) },
             ) {
-                repeat(3) { GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(14.dp)) }
+                repeat(3) { GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(16.dp)) }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) }) {
-                    GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(14.dp))
+                    GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(16.dp))
                 }
 
                 // 中心英雄图标锚点：严格匹配启动屏前景图标比例
@@ -809,21 +862,21 @@ private fun Scene0LauncherDesktop(
                         MonochromeThemedIconPreview(
                             accent = accent,
                             modifier = Modifier
-                                .size(60.dp)
+                                .size(62.dp)
                                 .graphicsLayer { alpha = monoBlend },
                         )
                     }
                 }
 
                 Box(Modifier.graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) }) {
-                    GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(14.dp))
+                    GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(16.dp))
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 modifier = Modifier.graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) },
             ) {
-                repeat(3) { GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(14.dp)) }
+                repeat(3) { GhostLauncherTile(ghostTileBg, ghostInnerTint, RoundedCornerShape(16.dp)) }
             }
         }
 
@@ -836,7 +889,7 @@ private fun Scene0LauncherDesktop(
                 .graphicsLayer { alpha = contentProgress().coerceIn(0f, 1f) },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -848,7 +901,7 @@ private fun Scene0LauncherDesktop(
                 )
                 Text(
                     text = if (monochromeEnabled) "主题图标已开启" else "开启主题图标",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
@@ -861,15 +914,15 @@ private fun Scene0LauncherDesktop(
 private fun GhostLauncherTile(bg: Color, inner: Color, shape: RoundedCornerShape) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(54.dp)
             .clip(shape)
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(16.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .size(18.dp)
+                .clip(RoundedCornerShape(6.dp))
                 .background(inner),
         )
     }
@@ -974,17 +1027,17 @@ private fun Scene1DynamicColor(
         ) {
             // 壁纸动态取色圆点排
             GlassSurface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 material = GlassMaterial.CONTENT,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
                         text = "动态取色",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accent,
                     )
@@ -997,11 +1050,11 @@ private fun Scene1DynamicColor(
                             val isSelected = idx == selectedIndex
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(color)
                                     .border(
-                                        width = if (isSelected) 2.dp else 0.dp,
+                                        width = if (isSelected) 2.5.dp else 0.dp,
                                         color = if (isSelected) colorScheme.onSurface else Color.Transparent,
                                         shape = CircleShape,
                                     ),
@@ -1011,44 +1064,93 @@ private fun Scene1DynamicColor(
                 }
             }
 
-            // 联动变色的微缩课表卡片
-            GlassSurface(
-                shape = RoundedCornerShape(18.dp),
-                material = GlassMaterial.CONTENT,
+            // 联动变色的微缩课表卡片组
+            Column(
                 modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                GlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    material = GlassMaterial.CONTENT,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .width(4.dp)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(accent),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "高等数学",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(60.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accent),
                         )
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "高等数学",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "明理楼 A204",
+                                fontSize = 12.sp,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "08:00-09:40",
+                                fontSize = 11.sp,
+                                color = accent,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                GlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    material = GlassMaterial.CONTENT,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accent.copy(alpha = 0.55f)),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = "大学物理",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "实验楼 B302",
+                                fontSize = 11.sp,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Text(
-                            text = "明理楼 A204",
+                            text = "10:10",
                             fontSize = 11.sp,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "08:00-09:40",
-                            fontSize = 10.sp,
                             color = accent,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1199,14 +1301,14 @@ private fun Scene2GalleryExport(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(36.dp)
+                        .height(42.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (saved) accent.copy(alpha = 0.16f) else accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (saved) {
                             Icon(
@@ -1214,13 +1316,13 @@ private fun Scene2GalleryExport(
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier
-                                    .size(14.dp)
+                                    .size(15.dp)
                                     .graphicsLayer { alpha = toastAlpha },
                             )
                         }
                         Text(
                             text = if (saved) "已保存到相册" else "保存到相册",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (saved) accent else Color.White,
                         )
@@ -1339,23 +1441,25 @@ private fun Scene3HapticsAndControls(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         GlassSurface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             material = GlassMaterial.CONTENT,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(66.dp),
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "开关触感",
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
@@ -1368,15 +1472,17 @@ private fun Scene3HapticsAndControls(
         }
 
         GlassSurface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             material = GlassMaterial.CONTENT,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(90.dp),
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1384,13 +1490,13 @@ private fun Scene3HapticsAndControls(
                 ) {
                     Text(
                         text = "刻度滑杆",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
                     )
                     Text(
                         text = "${(sliderValue * 100).roundToInt()}%",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = accent,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1403,13 +1509,13 @@ private fun Scene3HapticsAndControls(
             }
         }
 
-        // 两张可重排微缩卡片（实时演示起手提拉 + 跨位交换 + 落位震感）
+        // 三张可重排微缩卡片（实时演示起手提拉 + 跨位交换 + 落位震感）
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp),
+                .height(166.dp),
         ) {
-            val rowHeightPx = with(LocalDensity.current) { 44.dp.toPx() }
+            val rowPitchPx = with(LocalDensity.current) { 58.dp.toPx() }
             MiniDraggableRow(
                 title = "今日课程",
                 accent = accent,
@@ -1417,7 +1523,7 @@ private fun Scene3HapticsAndControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationY = swapOffset * rowHeightPx
+                        translationY = swapOffset * rowPitchPx
                         scaleX = liftScale
                         scaleY = liftScale
                     },
@@ -1429,7 +1535,17 @@ private fun Scene3HapticsAndControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationY = (1f - swapOffset) * rowHeightPx
+                        translationY = (1f - swapOffset) * rowPitchPx
+                    },
+            )
+            MiniDraggableRow(
+                title = "考试倒计时",
+                accent = colorScheme.onSurfaceVariant,
+                highlighted = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = 2f * rowPitchPx
                     },
             )
         }
@@ -1448,12 +1564,12 @@ private fun Scene3InteractiveHitOverlay(
     val haptics = rememberAppHaptics()
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(66.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1466,8 +1582,8 @@ private fun Scene3InteractiveHitOverlay(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .height(90.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             LiquidSlider(
@@ -1489,32 +1605,32 @@ private fun MiniDraggableRow(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     GlassSurface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         material = GlassMaterial.CONTENT,
         modifier = modifier
-            .height(36.dp)
+            .height(48.dp)
             .border(
                 width = if (highlighted) 1.dp else 0.dp,
                 color = if (highlighted) accent.copy(alpha = 0.7f) else Color.Transparent,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
             ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.Menu,
                 contentDescription = null,
                 tint = if (highlighted) accent else colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = title,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurface,
             )
@@ -1524,7 +1640,7 @@ private fun MiniDraggableRow(
 
 /** 虚拟实机操作指尖（半透明光点 + 按压扩散环）。 */
 @Composable
-private fun DemoTouchCursor(
+internal fun DemoTouchCursor(
     xFraction: () -> Float,
     yFraction: () -> Float,
     alphaProvider: () -> Float,

@@ -1,12 +1,12 @@
 package com.gfs.iyango.feature.main.settings
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
-import android.net.Uri
+import android.media.MediaPlayer
 import android.util.LruCache
+import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import androidx.compose.animation.Crossfade
@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -36,15 +37,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.exoplayer.ExoPlayer
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.domain.WallpaperMediaKind
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,7 +66,6 @@ fun WallpaperLayer(
             key(path) {
                 VideoWallpaperSurface(
                     path = path,
-                    blur = blur,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -112,7 +105,6 @@ fun WallpaperLayer(
 @Composable
 private fun VideoWallpaperSurface(
     path: String,
-    blur: Float,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -135,35 +127,30 @@ private fun VideoWallpaperSurface(
         }
     }
 
-    val blurredModifier = if (blur > 0f) {
-        Modifier.fillMaxSize().blur((blur * MAX_BLUR_RADIUS_DP).dp)
-    } else {
-        Modifier.fillMaxSize()
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
         if (!firstFrameRendered) {
             posterBitmap?.let { poster ->
+                // 视频层不做实时模糊（性能），首帧封面也必须保持清晰，否则进入页面会先糊后锐。
                 Image(
                     bitmap = poster,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = blurredModifier,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         AndroidView(
-            modifier = blurredModifier.graphicsLayer {
+            // 视频保持硬解直绘，避免 60fps 全屏实时高斯模糊；首帧渲染前保持透明露出缩略图垫底。
+            modifier = Modifier.fillMaxSize().graphicsLayer {
                 // Kyant0/AndroidLiquidGlass 视频采样防闪烁稳定层；首帧渲染前保持透明露出缩略图垫底。
                 alpha = if (firstFrameRendered) 0.999f else 0f
             },
             factory = { context ->
                 TextureView(context).apply {
                     playerHolder.attach(
-                        context = context,
                         textureView = this,
                         path = path,
-                        onFirstFrameRendered = { firstFrameRendered = true },
+                        onFirstFrameRendered = { rendered -> firstFrameRendered = rendered },
                     )
                 }
             },
@@ -172,20 +159,29 @@ private fun VideoWallpaperSurface(
 }
 
 private class VideoPlayerHolder {
-    private var player: ExoPlayer? = null
+    private var player: MediaPlayer? = null
+    private var playerSurface: Surface? = null
     private var attachedTextureView: TextureView? = null
+    private var surfaceTextureListener: TextureView.SurfaceTextureListener? = null
     private var layoutListener: View.OnLayoutChangeListener? = null
+    private var videoPath: String? = null
     private var displayVideoWidth: Float = 0f
     private var displayVideoHeight: Float = 0f
+    private var isPrepared = false
+    /** 期望播放状态：ON_PAUSE 置 false，ON_RESUME 置 true，避免异步 prepare 回调覆盖生命周期。 */
+    private var shouldPlay = true
+    private var firstFrameSignalled = false
+    private var onFirstFrameChanged: ((Boolean) -> Unit)? = null
 
     fun attach(
-        context: Context,
         textureView: TextureView,
         path: String,
-        onFirstFrameRendered: () -> Unit,
+        onFirstFrameRendered: (Boolean) -> Unit,
     ) {
         release()
         attachedTextureView = textureView
+        videoPath = path
+        onFirstFrameChanged = onFirstFrameRendered
         val onLayout = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             val w = right - left
             val h = bottom - top
@@ -197,42 +193,73 @@ private class VideoPlayerHolder {
         }
         layoutListener = onLayout
         textureView.addOnLayoutChangeListener(onLayout)
+        val listener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surfaceTexture: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                startPlayer(path, surfaceTexture, textureView)
+            }
 
+            override fun onSurfaceTextureSizeChanged(surfaceTexture: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                updateViewport(textureView, width, height)
+            }
+
+            override fun onSurfaceTextureDestroyed(surfaceTexture: android.graphics.SurfaceTexture): Boolean {
+                releasePlayer()
+                return true
+            }
+
+            override fun onSurfaceTextureUpdated(surfaceTexture: android.graphics.SurfaceTexture) {
+                if (!firstFrameSignalled) {
+                    firstFrameSignalled = true
+                    onFirstFrameChanged?.invoke(true)
+                }
+            }
+        }
+        surfaceTextureListener = listener
+        textureView.surfaceTextureListener = listener
+        textureView.surfaceTexture?.let { startPlayer(path, it, textureView) }
+    }
+
+    private fun startPlayer(
+        path: String,
+        surfaceTexture: android.graphics.SurfaceTexture,
+        textureView: TextureView,
+    ) {
+        releasePlayer()
         runCatching {
-            val exo = ExoPlayer.Builder(context)
-                .setAudioAttributes(AudioAttributes.DEFAULT, false)
-                .build()
-            player = exo
-            exo.repeatMode = Player.REPEAT_MODE_ONE
-            exo.volume = 0f
-            exo.trackSelectionParameters = exo.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .build()
-            exo.setVideoTextureView(textureView)
-            exo.addListener(
-                object : Player.Listener {
-                    override fun onVideoSizeChanged(videoSize: VideoSize) {
-                        val ratio = if (videoSize.pixelWidthHeightRatio > 0f) {
-                            videoSize.pixelWidthHeightRatio
-                        } else {
-                            1f
-                        }
-                        displayVideoWidth = videoSize.width * ratio
-                        displayVideoHeight = videoSize.height.toFloat()
-                        updateViewport(textureView, textureView.width, textureView.height)
-                    }
+            val surface = Surface(surfaceTexture)
+            playerSurface = surface
+            val mediaPlayer = MediaPlayer()
+            player = mediaPlayer
+            mediaPlayer.setDataSource(path)
+            mediaPlayer.setSurface(surface)
+            mediaPlayer.isLooping = true
+            mediaPlayer.setVolume(0f, 0f)
+            mediaPlayer.setOnVideoSizeChangedListener { _, width, height ->
+                if (player !== mediaPlayer) return@setOnVideoSizeChangedListener
+                displayVideoWidth = width.toFloat()
+                displayVideoHeight = height.toFloat()
+                updateViewport(textureView, textureView.width, textureView.height)
+            }
+            mediaPlayer.setOnPreparedListener { preparedPlayer ->
+                if (player !== preparedPlayer) return@setOnPreparedListener
+                isPrepared = true
+                if (shouldPlay) runCatching { preparedPlayer.start() }
+            }
+            mediaPlayer.setOnErrorListener { failedPlayer, _, _ ->
+                if (player !== failedPlayer) return@setOnErrorListener true
+                // 解码器回收等瞬时错误：清空播放器并回到封面，等待 resume()/生命周期重建。
+                handlePlaybackError()
+                true
+            }
+            mediaPlayer.prepareAsync()
+        }.onFailure { handlePlaybackError() }
+    }
 
-                    override fun onRenderedFirstFrame() {
-                        onFirstFrameRendered()
-                    }
-                },
-            )
-            exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
-            exo.playWhenReady = true
-            exo.prepare()
-        }.onFailure {
-            release()
+    private fun handlePlaybackError() {
+        releasePlayer()
+        if (firstFrameSignalled) {
+            firstFrameSignalled = false
+            onFirstFrameChanged?.invoke(false)
         }
     }
 
@@ -255,40 +282,62 @@ private class VideoPlayerHolder {
     }
 
     fun pause() {
-        runCatching { player?.pause() }
+        shouldPlay = false
+        runCatching { if (isPrepared && player?.isPlaying == true) player?.pause() }
     }
 
     fun resume() {
-        runCatching {
-            player?.let { if (it.playbackState != Player.STATE_IDLE) it.play() }
+        shouldPlay = true
+        val existing = player
+        if (existing != null && isPrepared) {
+            runCatching { if (!existing.isPlaying) existing.start() }
+            return
         }
+        // 出错后播放器已被释放：回到前台时重建，否则会永久黑屏。
+        val view = attachedTextureView ?: return
+        val path = videoPath ?: return
+        if (existing == null) {
+            val surfaceTexture = view.surfaceTexture ?: return
+            firstFrameSignalled = false
+            startPlayer(path, surfaceTexture, view)
+        }
+    }
+
+    private fun releasePlayer() {
+        isPrepared = false
+        val current = player
+        player = null
+        runCatching { current?.release() }
+        runCatching { playerSurface?.release() }
+        playerSurface = null
+        displayVideoWidth = 0f
+        displayVideoHeight = 0f
     }
 
     fun release() {
         val view = attachedTextureView
-        val listener = layoutListener
-        if (view != null && listener != null) {
-            view.removeOnLayoutChangeListener(listener)
+        layoutListener?.let { view?.removeOnLayoutChangeListener(it) }
+        surfaceTextureListener?.let {
+            if (view?.surfaceTextureListener === it) view.surfaceTextureListener = null
         }
         layoutListener = null
-        player?.let { exo ->
-            if (view != null) {
-                runCatching { exo.clearVideoTextureView(view) }
-            }
-            runCatching { exo.release() }
-        }
-        player = null
+        surfaceTextureListener = null
         attachedTextureView = null
-        displayVideoWidth = 0f
-        displayVideoHeight = 0f
+        videoPath = null
+        onFirstFrameChanged = null
+        releasePlayer()
     }
 }
 
 /** 模糊强度 1.0 对应的高斯半径（dp 数值，使用处再转 Dp）。 */
 private const val MAX_BLUR_RADIUS_DP = 24f
 
-private object WallpaperBitmapCache {
-    private val cache = LruCache<String, ImageBitmap>(8)
+object WallpaperBitmapCache {
+    private const val MAX_CACHE_BYTES = 24 * 1024 * 1024
+    private val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            runCatching { value.asAndroidBitmap().allocationByteCount }.getOrDefault(0)
+    }
 
     private fun keyOf(path: String, maxDimension: Int): String = "$path#$maxDimension"
 
@@ -300,6 +349,8 @@ private object WallpaperBitmapCache {
     fun put(path: String, maxDimension: Int, bitmap: ImageBitmap) {
         synchronized(cache) { cache.put(keyOf(path, maxDimension), bitmap) }
     }
+
+    fun trim() = synchronized(cache) { cache.evictAll() }
 }
 
 private fun decodeSampledWallpaper(path: String, maxDimension: Int): ImageBitmap? = runCatching {
@@ -321,7 +372,9 @@ private fun decodeSampledWallpaper(path: String, maxDimension: Int): ImageBitmap
                 (frame.width * scale).toInt().coerceAtLeast(1),
                 (frame.height * scale).toInt().coerceAtLeast(1),
                 true,
-            )
+            ).also { scaled ->
+                if (scaled !== frame) frame.recycle()
+            }
         } else {
             frame
         }
@@ -330,10 +383,9 @@ private fun decodeSampledWallpaper(path: String, maxDimension: Int): ImageBitmap
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     var sample = 1
-    var longest = maxOf(bounds.outWidth, bounds.outHeight)
-    while (longest > 0 && longest / 2 >= maxDimension) {
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    while (maxDimension > 0 && longest / sample > maxDimension) {
         sample *= 2
-        longest /= 2
     }
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     BitmapFactory.decodeFile(path, options)?.asImageBitmap()

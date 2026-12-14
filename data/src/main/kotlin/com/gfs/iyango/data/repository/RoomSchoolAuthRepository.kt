@@ -1,5 +1,6 @@
 package com.gfs.iyango.data.repository
 
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.CreditProgressPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.NoopCreditProgressPort
@@ -398,8 +399,8 @@ class RoomSchoolAuthRepository @Inject constructor(
             removed.forEach { db.schoolConnectionDao().deleteById(it.id) }
         }
         removed.forEach { connection ->
-            runCatching { credentialStore.clear(connection.id) }
-            runCatching {
+            runSuspendCatching { credentialStore.clear(connection.id) }
+            runSuspendCatching {
                 val subjectKey = connection.accountSubject.ifEmpty { connection.id }
                 gradeRepository.deleteAccount(subjectKey)
                 creditProgressRepository.deleteAccount(subjectKey)

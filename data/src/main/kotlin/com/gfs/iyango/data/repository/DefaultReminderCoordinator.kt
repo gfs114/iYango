@@ -137,10 +137,9 @@ class DefaultReminderCoordinator @Inject constructor(
 
         val now = LocalDateTime.now(clock)
         val today = now.toLocalDate()
-        val occurrences = (0 until HORIZON_DAYS).flatMap { offset ->
-            runCatching { effectiveSchedule.resolveDay(today.plusDays(offset.toLong())).occurrences }
-                .getOrDefault(emptyList())
-        }
+        val occurrences = effectiveSchedule.resolveSelectedRange(
+            today..today.plusDays(HORIZON_DAYS - 1L),
+        ).flatMap { it.occurrences }
         // 强调色与周网格一致：当前课表的有效显示设置里取用户配色覆盖，未覆盖时用课程自带颜色。
         val display = appSettings.displaySettings.first()
         val currentTable = timetableRepository.observeCurrent().first()

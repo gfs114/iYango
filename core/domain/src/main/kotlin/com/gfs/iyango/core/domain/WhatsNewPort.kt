@@ -138,9 +138,9 @@ interface WhatsNewPort {
     val pendingRelease: StateFlow<WhatsNewRelease?>
 
     /**
-     * 同步评估是否需要展示本次更新页（仅读轻量本地偏好与离线资产，供冷启动首帧零延迟衔接启动屏）。
+     * 在 IO 调度器评估是否需要展示本次更新页，主线程不接触 PackageManager、偏好或资产文件。
      */
-    fun evaluateSyncOnLaunch(): WhatsNewRelease?
+    suspend fun evaluateSyncOnLaunch(): WhatsNewRelease?
 
     /** 若本地离线资产与缓存均未命中当前版本，异步按当前版本 Tag 拉取 GitHub 更新清单兜底。 */
     suspend fun resolveRemoteFallbackIfNeeded()

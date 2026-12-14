@@ -86,6 +86,14 @@ interface SchoolTimetablePort {
     ): SchoolTimetableResult
 }
 
+/** 本地持久化的最近一次空教室查询快照（供 AppFunctions 零网络只读查询）。 */
+data class CachedClassroomSnapshot(
+    val connectionId: String,
+    val fetchedAtMillis: Long,
+    val query: ClassroomQuery,
+    val result: ClassroomResult,
+)
+
 /**
  * 教室查询端口。
  *
@@ -109,6 +117,9 @@ interface ClassroomRepositoryPort {
         connectionId: String,
         request: ClassroomDetailRequest,
     ): Result<ClassroomDetail>
+
+    /** 仅读取本地缓存的最近一次空教室快照，严禁发起网络请求。 */
+    suspend fun latestCachedResult(): CachedClassroomSnapshot? = null
 }
 
 /** 成绩查询端口别名（保留在领域层，避免 feature 依赖学校适配层）。 */

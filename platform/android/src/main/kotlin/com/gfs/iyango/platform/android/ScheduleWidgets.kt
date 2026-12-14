@@ -15,6 +15,7 @@ import com.gfs.iyango.core.domain.EffectiveSchedulePort
 import com.gfs.iyango.core.domain.ExamRepositoryPort
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.domain.WidgetConfigPort
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.model.Timetable
 import com.gfs.iyango.core.model.WidgetConfig
 import com.gfs.iyango.core.model.WidgetLayout
@@ -727,14 +728,26 @@ object ScheduleWidgets {
         bindListTemplate(views, context, widgetId, listId, config)
     }
 
-    /** 列表项模板：正常打开 MainActivity；顶栏与按钮都被隐藏时降级为打开设置页（文档 6.1）。 */
+    /**
+     * 列表项模板：正常打开 MainActivity；顶栏与按钮都被隐藏时降级为打开设置页（文档 6.1）。
+     *
+     * Android 12+ 会丢弃列表项 `fillInIntent` 的 extras，除非模板是可变 PendingIntent。
+     * 这里只对显式指向 MainActivity 的模板使用 `FLAG_MUTABLE`（Android 14+ 允许显式可变
+     * PendingIntent），设置页等其它入口继续使用 `FLAG_IMMUTABLE`。
+     */
     private fun bindListTemplate(views: RemoteViews, context: Context, widgetId: Int, listId: Int, config: WidgetConfig) {
         if (listId == 0) return
-        val template = if (!config.showButton && !config.showHeaderArea) {
-            WidgetIntents.settings(context, widgetId)
-        } else {
-            clickIntent(context, widgetId, 89, tab = 1)
+        if (!config.showButton && !config.showHeaderArea) {
+            WidgetIntents.settings(context, widgetId)?.let { views.setPendingIntentTemplate(listId, it) }
+            return
         }
+        val template = clickIntent(
+            context = context,
+            widgetId = widgetId,
+            slot = 89,
+            tab = 1,
+            mutableForListItems = true,
+        )
         template?.let { views.setPendingIntentTemplate(listId, it) }
     }
 
@@ -780,14 +793,20 @@ object ScheduleWidgets {
         tab: Int? = null,
         courseId: Long? = null,
         route: String? = null,
+        mutableForListItems: Boolean = false,
     ): PendingIntent? {
         val intent = LaunchIntents.launchIntent(context, tab = tab, route = route, courseId = courseId) ?: return null
         intent.data = android.net.Uri.parse("iyango://widget/$widgetId/course/$slot")
+        val flags = if (mutableForListItems) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        }
         return PendingIntent.getActivity(
             context,
             0,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            flags,
         )
     }
 
@@ -840,10 +859,7 @@ abstract class BaseScheduleWidgetProvider(
             } else {
                 WidgetDayStore(context).navigate(id, intent.action!!)
             }
-            val pending = goAsync()
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                try { ScheduleWidgets.update(context, id, layout) } finally { pending?.finish() }
-            }
+            goAsyncWithTimeout { ScheduleWidgets.update(context, id, layout) }
             return
         }
         val manager = AppWidgetManager.getInstance(context)
@@ -896,14 +912,9 @@ abstract class BaseScheduleWidgetProvider(
         val ownedIds = WidgetIntents.ownedIds(context, appWidgetIds, javaClass.name)
         if (ownedIds.isEmpty()) return
         ownedIds.forEach { WidgetDayStore(context).rememberOwner(it, javaClass.name) }
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                ownedIds.forEach { id -> runCatching { ScheduleWidgets.update(context, id, layout) } }
-                WidgetRefreshAlarm.schedule(context)
-            } finally {
-                pending?.finish()
-            }
+        goAsyncWithTimeout {
+            ownedIds.forEach { id -> runCatching { ScheduleWidgets.update(context, id, layout) } }
+            WidgetRefreshAlarm.schedule(context)
         }
     }
 
@@ -914,13 +925,8 @@ abstract class BaseScheduleWidgetProvider(
         newOptions: android.os.Bundle,
     ) {
         if (WidgetIntents.layout(context, appWidgetId, javaClass.name) != layout) return
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                runCatching { ScheduleWidgets.update(context, appWidgetId, layout, newOptions) }
-            } finally {
-                pending?.finish()
-            }
+        goAsyncWithTimeout {
+            runCatching { ScheduleWidgets.update(context, appWidgetId, layout, newOptions) }
         }
     }
 
@@ -932,21 +938,18 @@ abstract class BaseScheduleWidgetProvider(
         candidates.filter { store.owner(it) == javaClass.name }.forEach(store::delete)
         WidgetRefreshAlarm.schedule(context, candidates.toSet())
         if (candidates.isEmpty()) return
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                val entry = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
-                candidates.forEach { id ->
-                    ScheduleWidgets.remove(id) {
-                        val config = entry.widgetConfig().get(id)
-                        if (config?.layout == layout) entry.widgetConfig().delete(id)
-                        if (config == null || config.layout == layout) {
-                            store.delete(id)
-                            runCatching { File(context.filesDir, "widget_${id}_bg.jpg").delete() }
-                        }
+        goAsyncWithTimeout {
+            val entry = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+            candidates.forEach { id ->
+                ScheduleWidgets.remove(id) {
+                    val config = entry.widgetConfig().get(id)
+                    if (config?.layout == layout) entry.widgetConfig().delete(id)
+                    if (config == null || config.layout == layout) {
+                        store.delete(id)
+                        runCatching { File(context.filesDir, "widget_${id}_bg.jpg").delete() }
                     }
                 }
-            } finally { pending?.finish() }
+            }
         }
     }
 

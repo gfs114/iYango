@@ -510,7 +510,7 @@ fun LiquidBottomTabs(
                                 effects = {
                                     val progress = dampedDragAnimation.pressProgress
                                     applyDockEffects(
-                                        blurDp = glass.blurDp,
+                                        blurDp = if (progress > 0.001f) glass.blurDp else 0f,
                                         lensWidthDp = if (progress > 0.001f) glass.lensWidthDp * progress else 0f,
                                         lensHeightDp = if (progress > 0.001f) glass.lensHeightDp * progress else 0f,
                                     )

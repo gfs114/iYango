@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import com.gfs.iyango.core.domain.ScheduleImportPreview
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
 import com.gfs.iyango.core.model.Timetable
 import com.gfs.iyango.feature.main.ai.AiProviderAvatar
+import com.gfs.iyango.feature.main.ai.aiRichImagePasteReceiver
 import com.gfs.iyango.feature.main.ai.compressAiImageUri
 import com.gfs.iyango.feature.main.ai.decodeSelectedAiImages
 import java.io.File
@@ -150,6 +152,9 @@ fun AiImportScreen(
     val attachedImages by viewModel.attachedImages.collectAsStateWithLifecycle()
     val aiWarnings by viewModel.aiWarnings.collectAsStateWithLifecycle()
     val parsing by viewModel.parsing.collectAsStateWithLifecycle()
+    val targetKind by viewModel.targetKind.collectAsStateWithLifecycle()
+    val examPreview by viewModel.examPreview.collectAsStateWithLifecycle()
+    val selectedExamKeys by viewModel.selectedExamKeys.collectAsStateWithLifecycle()
 
     val preview by viewModel.preview.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
@@ -272,6 +277,7 @@ fun AiImportScreen(
             )
         },
         onRemoveImage = viewModel::removeImage,
+        onPasteImages = viewModel::addImages,
         onTextInputChange = { viewModel.textInput.value = it },
         onStartParse = viewModel::startParse,
         onCancelParse = viewModel::cancelParse,
@@ -295,6 +301,14 @@ fun AiImportScreen(
         profiles = profiles,
         activeProfileId = activeProfileId,
         onSelectProfile = viewModel::selectProfile,
+        targetKind = targetKind,
+        onTargetKindChange = viewModel::setTargetKind,
+        examPreview = examPreview,
+        selectedExamKeys = selectedExamKeys,
+        onToggleExamKey = viewModel::toggleExamKey,
+        onSelectAllExams = viewModel::selectAllExams,
+        onClearExamSelection = viewModel::clearExamSelection,
+        onConfirmExamImport = viewModel::commitExams,
     )
 }
 
@@ -347,6 +361,7 @@ internal fun AiImportContent(
     onCaptureClick: () -> Unit,
     onGalleryClick: () -> Unit,
     onRemoveImage: (Int) -> Unit,
+    onPasteImages: (List<AiImagePayload>, Int) -> Unit = { _, _ -> },
     onTextInputChange: (String) -> Unit,
     onStartParse: () -> Unit,
     onCancelParse: () -> Unit,
@@ -370,6 +385,14 @@ internal fun AiImportContent(
     profiles: List<AiProviderProfile> = listOf(AiProviderProfile()),
     activeProfileId: String = AiProviderProfile.DEFAULT_ID,
     onSelectProfile: (String) -> Unit = {},
+    targetKind: AiImportTargetKind = AiImportTargetKind.SCHEDULE,
+    onTargetKindChange: (AiImportTargetKind) -> Unit = {},
+    examPreview: List<AiExamPreviewItem> = emptyList(),
+    selectedExamKeys: Set<String> = emptySet(),
+    onToggleExamKey: (String) -> Unit = {},
+    onSelectAllExams: () -> Unit = {},
+    onClearExamSelection: () -> Unit = {},
+    onConfirmExamImport: () -> Unit = {},
 ) {
     GlassScaffold(
         topBar = {
@@ -455,6 +478,19 @@ internal fun AiImportContent(
                 )
             }
 
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AiImportTargetKind.entries.forEach { kind ->
+                    LiquidFilterChip(
+                        selected = targetKind == kind,
+                        onClick = { onTargetKindChange(kind) },
+                        label = { Text(kind.label) },
+                    )
+                }
+            }
+
             AiInputSection(
                 textInput = textInput,
                 attachedImages = attachedImages,
@@ -463,6 +499,7 @@ internal fun AiImportContent(
                 onCaptureClick = onCaptureClick,
                 onGalleryClick = onGalleryClick,
                 onRemoveImage = onRemoveImage,
+                onPasteImages = onPasteImages,
                 onTextInputChange = onTextInputChange,
                 onStartParse = onStartParse,
                 onCancelParse = onCancelParse,
@@ -499,6 +536,113 @@ internal fun AiImportContent(
                             onConfirm = onConfirmImport,
                             onCancel = onCancelPreview,
                         )
+                    }
+                }
+            }
+
+            if (examPreview.isNotEmpty()) {
+                SectionCard(title = "考试与作业预览") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        aiWarnings.forEach { warn ->
+                            Text(
+                                warn,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "已选 ${selectedExamKeys.size} / ${examPreview.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onSelectAllExams) { Text("全选") }
+                            TextButton(onClick = onClearExamSelection) { Text("清空") }
+                        }
+                        examPreview.forEach { entry ->
+                            val selected = entry.key in selectedExamKeys
+                            val item = entry.item
+                            GlassSurface(
+                                material = GlassMaterial.CONTENT,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleExamKey(entry.key) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    androidx.compose.material3.Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = { onToggleExamKey(entry.key) },
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = item.subject,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val timeMeta = listOfNotNull(
+                                            item.type.takeIf { it.isNotBlank() },
+                                            item.date.takeIf { it.isNotBlank() },
+                                            listOfNotNull(
+                                                item.startTime.takeIf { it.isNotBlank() },
+                                                item.endTime.takeIf { it.isNotBlank() },
+                                            ).joinToString("-").takeIf { it.isNotBlank() },
+                                        ).joinToString(" ")
+                                        if (timeMeta.isNotEmpty()) {
+                                            Text(
+                                                text = timeMeta,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        val placeMeta = listOfNotNull(
+                                            item.location.takeIf { it.isNotBlank() },
+                                            item.seat.takeIf { it.isNotBlank() }?.let { "座 $it" },
+                                            if (entry.duplicateExisting) "本地已存在" else null,
+                                        ).joinToString("\n")
+                                        if (placeMeta.isNotEmpty()) {
+                                            Text(
+                                                text = placeMeta,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (entry.duplicateExisting) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            LiquidOutlinedButton(
+                                onClick = onCancelPreview,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("取消") }
+                            LiquidButton(
+                                onClick = onConfirmExamImport,
+                                enabled = !busy && selectedExamKeys.isNotEmpty(),
+                                modifier = Modifier.weight(1f),
+                            ) { Text("写入 ${selectedExamKeys.size} 项") }
+                        }
                     }
                 }
             }
@@ -828,6 +972,7 @@ private fun AiInputSection(
     onCaptureClick: () -> Unit,
     onGalleryClick: () -> Unit,
     onRemoveImage: (Int) -> Unit,
+    onPasteImages: (List<AiImagePayload>, Int) -> Unit = { _, _ -> },
     onTextInputChange: (String) -> Unit,
     onStartParse: () -> Unit,
     onCancelParse: () -> Unit,
@@ -887,7 +1032,8 @@ private fun AiInputSection(
                                 IconButton(
                                     onClick = { onRemoveImage(index) },
                                     enabled = !parsing,
-                                    modifier = Modifier.size(32.dp),
+                                    // 触控热区必须先补齐再定视觉尺寸，否则 48dp 最小热区会被 size(32dp) 压回去。
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(32.dp),
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
@@ -907,7 +1053,14 @@ private fun AiInputSection(
                 label = { Text("文本或补充说明") },
                 minLines = 3,
                 maxLines = 8,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aiRichImagePasteReceiver(
+                        enabled = !parsing && !busy,
+                        maxRemainingImages = (AiImportViewModel.MAX_IMAGES - attachedImages.size)
+                            .coerceAtLeast(0),
+                        onImagesAdded = onPasteImages,
+                    ),
             )
 
             Row(

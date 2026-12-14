@@ -1,5 +1,6 @@
 package com.gfs.iyango.data.ai
 
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.AdjustmentRepositoryPort
 import com.gfs.iyango.core.domain.AiChatMessage
 import com.gfs.iyango.core.domain.AiChatPort
@@ -34,6 +35,8 @@ import com.gfs.iyango.core.domain.CalendarPlatformPort
 import com.gfs.iyango.core.domain.CalendarSyncStatus
 import com.gfs.iyango.core.domain.CalendarWriteResult
 import com.gfs.iyango.core.domain.CampusAiAssistantPort
+import com.gfs.iyango.core.domain.CampusBriefingGenerator
+import com.gfs.iyango.core.domain.CampusBriefingScope
 import com.gfs.iyango.core.domain.CancelOccurrence
 import com.gfs.iyango.core.domain.ClassroomQuickFilter
 import com.gfs.iyango.core.domain.ClassroomQuickFilterEngine
@@ -56,7 +59,10 @@ import com.gfs.iyango.core.domain.NoopAiUsageStorePort
 import com.gfs.iyango.core.domain.NoopAutoSilentCoordinator
 import com.gfs.iyango.core.domain.NoopCreditProgressPort
 import com.gfs.iyango.core.domain.NoopHolidayRepository
+import com.gfs.iyango.core.domain.NoopWeatherRepository
+import com.gfs.iyango.core.domain.OutdoorWeatherEvaluator
 import com.gfs.iyango.core.domain.PartnerScheduleCalculator
+import com.gfs.iyango.core.domain.WeatherRepositoryPort
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.RefreshOutcome
 import com.gfs.iyango.core.domain.RefreshResource
@@ -145,6 +151,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     private val extendedApi: AiExtendedApiPort,
     private val usageStore: AiUsageStorePort,
     private val autoSilentCoordinator: AutoSilentCoordinatorPort,
+    private val weatherRepository: WeatherRepositoryPort = NoopWeatherRepository,
 ) : CampusAiAssistantPort {
 
     internal constructor(
@@ -329,9 +336,9 @@ class DefaultCampusAiAssistant @Inject constructor(
 
         val today = LocalDate.now(clock)
         val nowTime = LocalTime.now(clock).format(TIME_FORMATTER)
-        val currentTable = runCatching { timetableRepository.observeCurrent().first() }.getOrNull()
+        val currentTable = runSuspendCatching { timetableRepository.observeCurrent().first() }.getOrNull()
         val semester = currentTable?.let {
-            runCatching { scheduleData.observeSemester(it.id).first() }.getOrNull()
+            runSuspendCatching { scheduleData.observeSemester(it.id).first() }.getOrNull()
         }
         val currentWeek = CourseRules.weekOfDate(semester, today)
         val weekLabel = if (currentWeek > 0) "第${currentWeek}周" else "非教学周"
@@ -374,7 +381,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             errorMessage: String? = null,
         ): AssistantTurnOutput {
             if (hasUsage && profileId.isNotBlank()) {
-                runCatching { usageStore.recordUsage(profileId, accumulatedUsage) }
+                runSuspendCatching { usageStore.recordUsage(profileId, accumulatedUsage) }
             }
             val normalizedText = stripForbiddenBullets(replyText)
             val finalText = if (hitLimit && normalizedText.isNotEmpty()) {
@@ -442,7 +449,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                     for (call in turn.toolCalls) {
                         val label = toolProgressLabel(call.name)
                         onToolProgress(label)
-                        val execution = runCatching { executeToolCall(call, config, pendingActions) }
+                        val execution = runSuspendCatching { executeToolCall(call, config, pendingActions) }
                         val resultJson = execution.getOrElse { error ->
                             buildJsonObject {
                                 put("error", error.message ?: "工具执行失败")
@@ -521,7 +528,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                     .firstOrNull { it.id == snapshot.courseId }
                     ?: return Result.failure(IllegalStateException("课程已不存在，无法撤销"))
                 scheduleData.deleteCourses(snapshot.timetableId, setOf(existing.id))
-                runCatching { reminderCoordinator.refresh() }
+                runSuspendCatching { reminderCoordinator.refresh() }
                 Result.success("已撤销添加课程 ${existing.name}")
             }
             is AssistantUndoSnapshot.RestoreCourse -> {
@@ -531,7 +538,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                         return Result.failure(IllegalStateException("课程编号已存在，无法恢复原记录"))
                     }
                     scheduleData.saveCourse(snapshot.course)
-                    runCatching { reminderCoordinator.refresh() }
+                    runSuspendCatching { reminderCoordinator.refresh() }
                     Result.success("已恢复课程 ${snapshot.course.name}")
                 } else {
                     val current = courses.firstOrNull { it.id == snapshot.course.id }
@@ -541,7 +548,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                         return Result.failure(IllegalStateException("该课程已被其他操作修改，无法撤销"))
                     }
                     scheduleData.saveCourse(snapshot.course)
-                    runCatching { reminderCoordinator.refresh() }
+                    runSuspendCatching { reminderCoordinator.refresh() }
                     Result.success("已还原课程 ${snapshot.course.name}")
                 }
             }
@@ -552,14 +559,14 @@ class DefaultCampusAiAssistant @Inject constructor(
                     return Result.failure(IllegalStateException("调课记录已不存在或已恢复"))
                 }
                 adjustmentRepository.deleteGroup(snapshot.operationGroupId)
-                runCatching { reminderCoordinator.refresh() }
+                runSuspendCatching { reminderCoordinator.refresh() }
                 Result.success("已撤销单次调课")
             }
             is AssistantUndoSnapshot.DeleteAddedExam -> {
                 val existing = examRepository.get(snapshot.examId)
                     ?: return Result.failure(IllegalStateException("考试已不存在，无法撤销"))
                 examRepository.delete(existing.id)
-                runCatching { reminderCoordinator.refresh() }
+                runSuspendCatching { reminderCoordinator.refresh() }
                 Result.success("已撤销添加考试 ${existing.subject}")
             }
             is AssistantUndoSnapshot.RestoreExam -> {
@@ -568,7 +575,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                         return Result.failure(IllegalStateException("原考试编号已存在，无法恢复"))
                     }
                     examRepository.save(snapshot.exam)
-                    runCatching { reminderCoordinator.refresh() }
+                    runSuspendCatching { reminderCoordinator.refresh() }
                     Result.success("已恢复考试 ${snapshot.exam.subject}")
                 } else {
                     val current = examRepository.get(snapshot.exam.id)
@@ -577,7 +584,7 @@ class DefaultCampusAiAssistant @Inject constructor(
                         return Result.failure(IllegalStateException("该考试记录已被其他操作修改，无法撤销"))
                     }
                     examRepository.save(snapshot.exam.copy(updatedAt = clock.millis()))
-                    runCatching { reminderCoordinator.refresh() }
+                    runSuspendCatching { reminderCoordinator.refresh() }
                     Result.success("已还原考试 ${snapshot.exam.subject}")
                 }
             }
@@ -614,8 +621,8 @@ class DefaultCampusAiAssistant @Inject constructor(
                     return Result.failure(IllegalStateException("原课表已不存在，无法撤销"))
                 }
                 timetableRepository.setCurrent(snapshot.prevTimetableId)
-                runCatching { reminderCoordinator.refresh() }
-                runCatching { autoSilentCoordinator.refresh() }
+                runSuspendCatching { reminderCoordinator.refresh() }
+                runSuspendCatching { autoSilentCoordinator.refresh() }
                 val label = snapshot.prevTimetableName.ifBlank { "原课表" }
                 Result.success("已切回课表 $label")
             }
@@ -663,7 +670,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             return Result.failure(IllegalArgumentException(msg))
         }
         val newId = scheduleData.saveCourse(course)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         return Result.success(
             AssistantActionExecutionResult(
                 message = "已添加课程 ${course.name}",
@@ -680,7 +687,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     ): Result<AssistantActionExecutionResult> {
         val adjustment = when (payload.type) {
             AdjustmentType.MOVE -> {
-                val targetDate = runCatching { LocalDate.parse(payload.targetDate) }.getOrNull()
+                val targetDate = runSuspendCatching { LocalDate.parse(payload.targetDate) }.getOrNull()
                     ?: return Result.failure(IllegalArgumentException("目标日期无效"))
                 MoveOccurrence.create(
                     timetableId = payload.timetableId,
@@ -708,7 +715,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             }
         }
         adjustmentRepository.insert(adjustment)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         val verb = if (payload.type == AdjustmentType.CANCEL) "已停课" else "已调整"
         return Result.success(
             AssistantActionExecutionResult(
@@ -742,7 +749,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             return Result.failure(IllegalArgumentException(msg))
         }
         val examId = examRepository.save(exam)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         val noun = if (Exam.isExamLikeCategory(cleanType)) "考试" else "倒数日"
         return Result.success(
             AssistantActionExecutionResult(
@@ -774,7 +781,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             return Result.failure(IllegalArgumentException(msg))
         }
         scheduleData.saveCourse(updated)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         return Result.success(
             AssistantActionExecutionResult(
                 message = "已更新课程 ${updated.name}",
@@ -792,7 +799,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val existing = scheduleData.observeCourses(payload.timetableId).first()
             .firstOrNull { it.id == payload.courseId }
         scheduleData.deleteCourses(payload.timetableId, setOf(payload.courseId))
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         return Result.success(
             AssistantActionExecutionResult(
                 message = "已删除课程 ${payload.courseName}",
@@ -824,7 +831,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             return Result.failure(IllegalArgumentException(msg))
         }
         examRepository.save(updated)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         val noun = if (Exam.isExamLikeCategory(updated.type)) "考试" else "倒数日"
         return Result.success(
             AssistantActionExecutionResult(
@@ -843,7 +850,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     ): Result<AssistantActionExecutionResult> {
         val existing = examRepository.get(payload.examId)
         examRepository.delete(payload.examId)
-        runCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
         return Result.success(
             AssistantActionExecutionResult(
                 message = "已删除考试 ${payload.subject}",
@@ -857,7 +864,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     private suspend fun executeSetReminder(
         payload: AssistantWritePayload.SetReminder,
     ): Result<AssistantActionExecutionResult> {
-        val prev = runCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
+        val prev = runSuspendCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
         val prevCourseEnabled = if (payload.courseKey.isNotEmpty() && payload.courseEnabled != null) {
             payload.courseKey !in prev.disabledCourseKeys
         } else {
@@ -891,7 +898,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         if (!calendarPlatform.hasPermission()) {
             return Result.failure(IllegalStateException("尚未授予系统日历权限，请先在提醒与日历设置中授权"))
         }
-        val prev = runCatching { appSettings.calendarSettings.first() }.getOrDefault(CalendarSettings())
+        val prev = runSuspendCatching { appSettings.calendarSettings.first() }.getOrDefault(CalendarSettings())
         calendarCoordinator.setEnabled(payload.enabled)
         if (payload.forceSync || payload.enabled) {
             calendarCoordinator.refresh()
@@ -908,7 +915,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     private suspend fun executeSetAutoSilent(
         payload: AssistantWritePayload.SetAutoSilent,
     ): Result<AssistantActionExecutionResult> {
-        val prev = runCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
+        val prev = runSuspendCatching { appSettings.reminderSettings.first() }.getOrDefault(ReminderSettings())
         val prevCourseExempt = if (payload.courseKey.isNotEmpty() && payload.courseExempt != null) {
             payload.courseKey in prev.autoSilentExemptCourseKeys
         } else {
@@ -949,8 +956,8 @@ class DefaultCampusAiAssistant @Inject constructor(
             ?: return Result.failure(IllegalStateException("目标课表已不存在"))
         val prev = timetableRepository.observeCurrent().first()
         timetableRepository.setCurrent(target.id)
-        runCatching { reminderCoordinator.refresh() }
-        runCatching { autoSilentCoordinator.refresh() }
+        runSuspendCatching { reminderCoordinator.refresh() }
+        runSuspendCatching { autoSilentCoordinator.refresh() }
         return Result.success(
             AssistantActionExecutionResult(
                 message = "已切换到课表 ${target.name}",
@@ -968,7 +975,7 @@ class DefaultCampusAiAssistant @Inject constructor(
 
     private suspend fun buildSystemPrompt(tableNameRaw: String?): String {
         val tableName = tableNameRaw?.ifBlank { "默认课表" } ?: "未选中课表"
-        val profile = runCatching { appSettings.appPreferences.first().aiCampusProfile.sanitized() }.getOrNull()
+        val profile = runSuspendCatching { appSettings.appPreferences.first().aiCampusProfile.sanitized() }.getOrNull()
         val profileSection = if (profile != null && !profile.isEmpty) {
             buildString {
                 append("\n\n用户本机校园档案：\n")
@@ -1016,6 +1023,10 @@ class DefaultCampusAiAssistant @Inject constructor(
             "get_semester_summary" -> {
                 if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
                 handleGetSemesterSummary(includeGrades = sharing.shareGrades)
+            }
+            "get_campus_briefing" -> {
+                if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
+                handleGetCampusBriefing(args, includeExams = sharing.shareExams)
             }
             "find_common_free_time" -> {
                 if (!sharing.shareSchedule) return jsonError(DENIED_DATA_MSG)
@@ -1119,7 +1130,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val sessionExpired = results.values.any { it.sessionExpired }
         val newGradesCount = if (allowedGrades) {
             val accountKey = active.accountSubject.ifEmpty { active.id }
-            runCatching { gradeRepository.observeRecords(accountKey, GradeRepositoryPort.ALL_SEMESTERS).first().count { it.isNew } }
+            runSuspendCatching { gradeRepository.observeRecords(accountKey, GradeRepositoryPort.ALL_SEMESTERS).first().count { it.isNew } }
                 .getOrDefault(0)
         } else {
             0
@@ -1182,7 +1193,7 @@ class DefaultCampusAiAssistant @Inject constructor(
             }
         } else {
             val targetDate = if (dateStr.isNotBlank()) {
-                runCatching { LocalDate.parse(dateStr) }.getOrElse {
+                runSuspendCatching { LocalDate.parse(dateStr) }.getOrElse {
                     return jsonError("date 格式需为 yyyy-MM-dd")
                 }
             } else {
@@ -1326,17 +1337,72 @@ class DefaultCampusAiAssistant @Inject constructor(
         }.toString()
     }
 
+    private suspend fun handleGetCampusBriefing(args: JsonObject, includeExams: Boolean): String {
+        val now = LocalDateTime.now(clock)
+        val today = now.toLocalDate()
+        val rawScope = args.stringArg("scope").lowercase()
+        val scope = if (rawScope == "week" || rawScope == "this_week") {
+            CampusBriefingScope.THIS_WEEK
+        } else {
+            CampusBriefingScope.TODAY
+        }
+        val endDate = if (scope == CampusBriefingScope.TODAY) today else today.plusDays(6)
+        val days = runSuspendCatching { effectiveSchedule.resolveSelectedRange(today..endDate) }
+            .getOrDefault(emptyList())
+        val exams = if (includeExams) {
+            runSuspendCatching { examRepository.observeAll().first() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val prefs = runSuspendCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
+        val allOccurrences = days.flatMap { it.occurrences }
+        val alerts = if (prefs.outdoorWeatherEnabled && allOccurrences.any { it.course.isOutdoor }) {
+            val forecast = runSuspendCatching {
+                weatherRepository.fetchForecast(prefs.outdoorWeatherCityId)
+            }.getOrNull()
+            OutdoorWeatherEvaluator.evaluateAll(allOccurrences, forecast)
+        } else {
+            emptyMap()
+        }
+        val briefing = CampusBriefingGenerator.generate(
+            scope = scope,
+            days = days,
+            exams = exams,
+            outdoorWeatherByOccurrenceId = alerts,
+            now = now,
+        )
+        return buildJsonObject {
+            put("scope", scope.name.lowercase())
+            put("startDate", briefing.startDate.toString())
+            put("endDate", briefing.endDate.toString())
+            put("totalClasses", briefing.totalClasses)
+            put("earlyMorningCount", briefing.earlyMorningCount)
+            put("transferWarningCount", briefing.transferWarningCount)
+            put("outdoorAdverseCount", briefing.outdoorAdverseCount)
+            put("upcomingExamOrTaskCount", briefing.upcomingExamOrTaskCount)
+            putJsonArray("highlights") {
+                briefing.highlights.forEach { item ->
+                    addJsonObject {
+                        put("title", item.title)
+                        put("detail", item.detail)
+                        put("urgent", item.urgent)
+                    }
+                }
+            }
+        }.toString()
+    }
+
     private suspend fun handleFindCommonFreeTime(args: JsonObject): String {
         val today = LocalDate.now(clock)
         val dateStr = args.stringArg("date")
         val targetDate = if (dateStr.isBlank()) {
             today
         } else {
-            runCatching { LocalDate.parse(dateStr) }.getOrElse {
+            runSuspendCatching { LocalDate.parse(dateStr) }.getOrElse {
                 return jsonError("date 格式需为 yyyy-MM-dd")
             }
         }
-        val prefs = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
+        val prefs = runSuspendCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
         if (prefs.partnerTimetableId <= 0L) {
             return jsonError("尚未绑定对方课表，请先在「课表对比」中绑定对方课表")
         }
@@ -1468,7 +1534,7 @@ class DefaultCampusAiAssistant @Inject constructor(
     private suspend fun handleListTimetables(): String {
         val all = timetableRepository.observeAll().first()
         val current = timetableRepository.observeCurrent().first()
-        val partnerId = runCatching { appSettings.appPreferences.first().partnerTimetableId }.getOrDefault(0L)
+        val partnerId = runSuspendCatching { appSettings.appPreferences.first().partnerTimetableId }.getOrDefault(0L)
         return buildJsonObject {
             put("currentTimetableId", current?.id ?: 0L)
             put("count", all.size)
@@ -1615,7 +1681,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val startDate = if (startStr.isBlank()) {
             today
         } else {
-            runCatching { LocalDate.parse(startStr) }.getOrElse {
+            runSuspendCatching { LocalDate.parse(startStr) }.getOrElse {
                 return jsonError("start_date 格式需为 yyyy-MM-dd")
             }
         }
@@ -1976,7 +2042,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val startTime = args.stringArg("start_time")
         val endTime = args.stringArg("end_time")
         val explicitDay = args.intArg("day_of_week")
-        val parsedDate = date.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val parsedDate = date.takeIf { it.isNotEmpty() }?.let { runSuspendCatching { LocalDate.parse(it) }.getOrNull() }
         if (date.isNotEmpty() && parsedDate == null) {
             return jsonError("date 格式需为 yyyy-MM-dd")
         }
@@ -2077,7 +2143,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         if (courseName.isEmpty() || sourceDateStr.isEmpty()) {
             return jsonError("course_name 与 source_date 不能为空")
         }
-        val sourceDate = runCatching { LocalDate.parse(sourceDateStr) }.getOrElse {
+        val sourceDate = runSuspendCatching { LocalDate.parse(sourceDateStr) }.getOrElse {
             return jsonError("source_date 格式需为 yyyy-MM-dd")
         }
         val daySchedule = effectiveSchedule.resolveDay(sourceDate)
@@ -2104,7 +2170,7 @@ class DefaultCampusAiAssistant @Inject constructor(
         val type = if (actionTypeRaw == "CANCEL") AdjustmentType.CANCEL else AdjustmentType.MOVE
         val targetDateStr = args.stringArg("target_date").ifBlank { sourceDateStr }
         if (type == AdjustmentType.MOVE) {
-            runCatching { LocalDate.parse(targetDateStr) }.getOrElse {
+            runSuspendCatching { LocalDate.parse(targetDateStr) }.getOrElse {
                 return jsonError("target_date 格式需为 yyyy-MM-dd")
             }
         }
@@ -2997,10 +3063,23 @@ class DefaultCampusAiAssistant @Inject constructor(
                     }
                 """.trimIndent(),
             ),
+            AiToolDefinition(
+                name = "get_campus_briefing",
+                description = "获取今日或本周校园简报，包含课程数、早八天数、跨教学楼提醒、户外课天气预警与临近考试作业 DDL。",
+                parametersSchemaJson = """
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {"type": "string", "description": "today 或 week，默认 today"}
+                      }
+                    }
+                """.trimIndent(),
+            ),
         )
 
         private fun toolProgressLabel(name: String): String = when (name) {
             "get_schedule" -> "已查课表"
+            "get_campus_briefing" -> "已生成校园简报"
             "search_courses" -> "已检索课程"
             "check_schedule_conflicts" -> "已查冲突"
             "get_holidays" -> "已查节假日"
@@ -3036,7 +3115,7 @@ class DefaultCampusAiAssistant @Inject constructor(
 
         private fun parseArgsObject(raw: String): JsonObject {
             if (raw.isBlank()) return JsonObject(emptyMap())
-            return runCatching { ARGS_JSON.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            return runSuspendCatching { ARGS_JSON.parseToJsonElement(raw) as? JsonObject }.getOrNull()
                 ?: JsonObject(emptyMap())
         }
 

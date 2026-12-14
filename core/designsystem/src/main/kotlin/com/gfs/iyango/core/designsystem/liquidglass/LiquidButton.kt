@@ -35,6 +35,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangularShape
+import com.gfs.iyango.core.designsystem.theme.inkOnColor
 
 private val DefaultButtonShape: Shape = Capsule()
 private val DefaultButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
@@ -53,10 +54,16 @@ fun LiquidButton(
     enabled: Boolean = true,
     shape: Shape = DefaultButtonShape,
     tintColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = Color.White,
+    // 未指定时按染色底的亮度自动选黑白墨色；硬编码白色在高亮度强调色上不达 WCAG。
+    contentColor: Color = Color.Unspecified,
     contentPadding: PaddingValues = DefaultButtonPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val resolvedContentColor = if (contentColor.isSpecified) {
+        contentColor
+    } else {
+        inkOnColor(tintColor, darkTheme = !isGlassLightTheme())
+    }
     LiquidButtonImpl(
         onClick = onClick,
         modifier = modifier,
@@ -65,7 +72,7 @@ fun LiquidButton(
         tintColor = tintColor,
         surfaceTintColor = Color.Unspecified,
         border = null,
-        contentColor = contentColor,
+        contentColor = resolvedContentColor,
         contentPadding = contentPadding,
         content = content,
     )

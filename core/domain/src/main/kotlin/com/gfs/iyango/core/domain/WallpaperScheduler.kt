@@ -31,6 +31,7 @@ object WallpaperScheduler {
     const val CUSTOM_CITY_ID = "custom"
 
     val SolarCities: List<SolarCity> = listOf(
+        SolarCity("fuzhou", "福州（阳光学院）", 26.0002, 119.4616),
         SolarCity("beijing", "北京", 39.9042, 116.4074),
         SolarCity("shanghai", "上海", 31.2304, 121.4737),
         SolarCity("guangzhou", "广州", 23.1291, 113.2644),

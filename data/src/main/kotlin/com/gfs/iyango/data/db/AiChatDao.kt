@@ -1,9 +1,8 @@
 package com.gfs.iyango.data.db
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class AiChatSessionWithCountRow(
@@ -58,10 +57,10 @@ interface AiChatDao {
     @Query("SELECT * FROM ai_chat_message WHERE id = :messageId LIMIT 1")
     suspend fun getMessage(messageId: String): AiChatMessageEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSession(entity: AiChatSessionEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertMessage(entity: AiChatMessageEntity)
 
     @Query("UPDATE ai_chat_session SET title = :title, updatedAt = :updatedAt WHERE id = :sessionId")

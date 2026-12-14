@@ -5,6 +5,13 @@ import androidx.room.Index
 import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
+@Entity(tableName = "grade_notification_pending", indices = [Index("accountKey")])
+data class PendingGradeNotificationEntity(
+    val accountKey: String,
+    val payloadJson: String,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+)
+
 /**
  * 一次完整成绩查询的快照元信息。
  *

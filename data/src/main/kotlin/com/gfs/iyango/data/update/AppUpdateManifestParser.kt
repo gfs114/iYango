@@ -38,6 +38,7 @@ private val MANIFEST_JSON = Json {
 }
 
 private val PRIVATE_172_HOST = Regex("^172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}$")
+private val SHA_256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
 private const val DEFAULT_RELEASE_APK_NAME = "iYango-release.apk"
 private val GITHUB_LATEST_API_REGEX = Regex(
     "^https://api\\.github\\.com/repos/([^/\\s]+)/([^/\\s]+)/releases/latest/?$",
@@ -313,6 +314,12 @@ internal object AppUpdateManifestParser {
 
         val apkSizeBytes = (firstLong(root, listOf("apkSizeBytes", "size")) ?: asset.sizeBytes)
             .coerceAtLeast(0L)
+        val apkSha256 = firstString(root, listOf("apkSha256", "sha256", "sha256Hex"))
+            .orEmpty()
+            .trim()
+            .lowercase(Locale.ROOT)
+            .takeIf { SHA_256_HEX_REGEX.matches(it) }
+            .orEmpty()
         var apkFileName = firstString(root, listOf("apkFileName", "fileName"))
             .orEmpty()
             .trim()
@@ -349,6 +356,7 @@ internal object AppUpdateManifestParser {
                 forceUpdate = forceUpdate,
                 apkSizeBytes = apkSizeBytes,
                 apkFileName = apkFileName,
+                apkSha256 = apkSha256,
             ),
             minSupportedVersionCode = minSupported.coerceAtLeast(0L),
         )

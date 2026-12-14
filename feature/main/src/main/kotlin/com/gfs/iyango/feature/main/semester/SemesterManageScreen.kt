@@ -116,7 +116,7 @@ fun SemesterManageScreen(
             item {
                 SectionHeader(title = "已有学期 ${semesters.size}")
             }
-            items(semesters.size) { index ->
+            items(count = semesters.size, key = { semesters[it].id }, contentType = { "semester" }) { index ->
                 val semester = semesters[index]
                 SemesterRow(
                     semester = semester,
@@ -141,7 +141,7 @@ fun SemesterManageScreen(
                     },
                 )
             }
-            items(timeSlots.size) { index ->
+            items(count = timeSlots.size, key = { "slot-$it" }, contentType = { "time-slot" }) { index ->
                 val slot = timeSlots[index]
                 SlotRow(
                     slot = slot,

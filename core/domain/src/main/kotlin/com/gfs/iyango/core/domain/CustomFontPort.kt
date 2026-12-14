@@ -24,3 +24,10 @@ interface CustomFontStore {
     /** 安全删除私有目录内的字体文件（不存在时静默）。 */
     suspend fun delete(relativePath: String)
 }
+
+/** 测试与无平台字体能力时的空实现。 */
+object NoopCustomFontStore : CustomFontStore {
+    override suspend fun importFromUri(sourceUri: String, suggestedName: String?): ImportedFontInfo? = null
+    override fun resolve(relativePath: String): String? = null
+    override suspend fun delete(relativePath: String) = Unit
+}

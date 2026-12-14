@@ -150,6 +150,20 @@ internal data class CreditAccountPlanBackupDto(
     val curriculumSnapshot: CurriculumProgressSnapshotDto? = null,
 )
 
+/** 设置备份只携带学分计划结构与进度配置，剔除教务成绩原文。 */
+internal fun CreditAccountPlanBackupDto.withoutScores(): CreditAccountPlanBackupDto =
+    copy(
+        curriculumSnapshot = curriculumSnapshot?.copy(
+            groups = curriculumSnapshot.groups.map { group ->
+                group.copy(
+                    courses = group.courses.map { course ->
+                        course.copy(scoreText = "", isPassed = false)
+                    },
+                )
+            },
+        ),
+    )
+
 internal fun CreditSplitAssignment.toDto(): CreditSplitAssignmentDto = CreditSplitAssignmentDto(
     anchorKey = anchorKey,
     occurrenceIndex = occurrenceIndex,

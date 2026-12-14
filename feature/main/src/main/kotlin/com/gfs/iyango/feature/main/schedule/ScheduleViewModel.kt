@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -668,13 +669,17 @@ class ScheduleViewModel constructor(
                     .combine(examRepository.observeInRange(semester.startDate.minusDays(2),
                         semester.startDate.plusDays(semester.totalWeeks.coerceIn(1,30) * 7L + 1))) { days, exams -> days to exams }
                     .combine(nowTick.map { it.toLocalDate() }.distinctUntilChanged()) { (days, exams), date ->
-                        val density = ScheduleEffectiveProjection.weekDayCounts(days, semester.startDate, semester.totalWeeks)
-                        val slotMasks = ScheduleEffectiveProjection.weekSlotMasks(days, semester.startDate, semester.totalWeeks)
-                        (1..semester.totalWeeks.coerceIn(1, 30)).map { selected ->
-                            buildScheduleWeekData(timetable, semester, snapshot.slots, snapshot.courses,
-                                scheduleData::timeRailRows, WeekFlipDirection.JUMP, LocalDateTime.of(date, nowTick.value.toLocalTime()), days, selected, density, slotMasks)
-                                .let { data -> data.copy(contextVersion = contextVersion,
-                                    exams = ExamWeekProjection.project(exams, data.weekStart, clock.zone, data.sectionCount, data::slotsForDay)) }
+                        val version = contextVersion
+                        val now = LocalDateTime.of(date, nowTick.value.toLocalTime())
+                        withContext(browseDispatcher) {
+                            val density = ScheduleEffectiveProjection.weekDayCounts(days, semester.startDate, semester.totalWeeks)
+                            val slotMasks = ScheduleEffectiveProjection.weekSlotMasks(days, semester.startDate, semester.totalWeeks)
+                            (1..semester.totalWeeks.coerceIn(1, 30)).map { selected ->
+                                buildScheduleWeekData(timetable, semester, snapshot.slots, snapshot.courses,
+                                    scheduleData::timeRailRows, WeekFlipDirection.JUMP, now, days, selected, density, slotMasks)
+                                    .let { data -> data.copy(contextVersion = version,
+                                        exams = ExamWeekProjection.project(exams, data.weekStart, clock.zone, data.sectionCount, data::slotsForDay)) }
+                            }
                         }
                     }
                     .combine(holidayRepository.holidays) { weeks, holidays ->

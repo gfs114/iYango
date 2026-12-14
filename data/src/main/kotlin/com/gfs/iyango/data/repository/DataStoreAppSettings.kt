@@ -462,6 +462,13 @@ class DataStoreAppSettings internal constructor(
         val aiCustomShortcuts: List<AiCustomShortcutDto> = emptyList(),
         val aiVoiceSpeechRate: Float = 1.0f,
         val aiVoiceAutoStopOnSilence: Boolean = true,
+        val biometricLockGrades: Boolean = false,
+        val biometricLockCredentials: Boolean = false,
+        val preventSensitiveScreenshots: Boolean = false,
+        val allowAppFunctionsGrades: Boolean = false,
+        val outdoorWeatherEnabled: Boolean = true,
+        val outdoorWeatherNotifyEnabled: Boolean = true,
+        val outdoorWeatherCityId: String = "fuzhou",
     ) {
         fun toModel(): AppPreferences = AppPreferences(
             version = version,
@@ -510,6 +517,13 @@ class DataStoreAppSettings internal constructor(
             aiCustomShortcuts = aiCustomShortcuts.map { it.toModel() },
             aiVoiceSpeechRate = aiVoiceSpeechRate,
             aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence,
+            biometricLockGrades = biometricLockGrades,
+            biometricLockCredentials = biometricLockCredentials,
+            preventSensitiveScreenshots = preventSensitiveScreenshots,
+            allowAppFunctionsGrades = allowAppFunctionsGrades,
+            outdoorWeatherEnabled = outdoorWeatherEnabled,
+            outdoorWeatherNotifyEnabled = outdoorWeatherNotifyEnabled,
+            outdoorWeatherCityId = outdoorWeatherCityId,
         ).sanitized()
     }
 }
@@ -634,4 +648,11 @@ private fun AppPreferences.toDto(): DataStoreAppSettings.AppPreferencesDto =
         },
         aiVoiceSpeechRate = aiVoiceSpeechRate,
         aiVoiceAutoStopOnSilence = aiVoiceAutoStopOnSilence,
+        biometricLockGrades = biometricLockGrades,
+        biometricLockCredentials = biometricLockCredentials,
+        preventSensitiveScreenshots = preventSensitiveScreenshots,
+        allowAppFunctionsGrades = allowAppFunctionsGrades,
+        outdoorWeatherEnabled = outdoorWeatherEnabled,
+        outdoorWeatherNotifyEnabled = outdoorWeatherNotifyEnabled,
+        outdoorWeatherCityId = outdoorWeatherCityId,
     )

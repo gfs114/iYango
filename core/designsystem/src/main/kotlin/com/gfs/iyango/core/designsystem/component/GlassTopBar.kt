@@ -49,6 +49,8 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
 import com.gfs.iyango.core.designsystem.liquidglass.applyLiquidPressLayer
 import com.gfs.iyango.core.designsystem.liquidglass.rememberTopBarHighlight
+import com.gfs.iyango.core.designsystem.liquidglass.isGlassLightTheme
+import com.gfs.iyango.core.designsystem.theme.inkOnColor
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -308,7 +310,8 @@ fun GlassTopBarTextButton(
     val activeVisual = interactive || loading
     val tintColor = if (activeVisual) MaterialTheme.colorScheme.primary else Color.Unspecified
     val contentColor = if (activeVisual) {
-        Color.White.copy(alpha = if (loading) 0.9f else 1f)
+        inkOnColor(MaterialTheme.colorScheme.primary, darkTheme = !isGlassLightTheme())
+            .copy(alpha = if (loading) 0.9f else 1f)
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }

@@ -16,8 +16,11 @@ import com.gfs.iyango.core.domain.HolidayRepositoryPort
 import com.gfs.iyango.core.domain.NoopAutoSilentCoordinator
 import com.gfs.iyango.core.domain.NoopGradeMonitorCoordinator
 import com.gfs.iyango.core.domain.NoopHolidayRepository
+import com.gfs.iyango.core.domain.NoopOutdoorWeatherScheduler
+import com.gfs.iyango.core.domain.OutdoorWeatherSchedulerPort
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderStatus
+import com.gfs.iyango.core.model.AppPreferences
 import com.gfs.iyango.core.model.AutoSilentMode
 import com.gfs.iyango.core.model.ReminderSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,12 +44,16 @@ class ReminderCalendarViewModel @Inject constructor(
     private val gradeMonitorCoordinator: GradeMonitorCoordinatorPort = NoopGradeMonitorCoordinator,
     private val autoSilentCoordinator: AutoSilentCoordinatorPort = NoopAutoSilentCoordinator,
     private val holidayRepository: HolidayRepositoryPort = NoopHolidayRepository,
+    private val outdoorWeatherScheduler: OutdoorWeatherSchedulerPort = NoopOutdoorWeatherScheduler,
 ) : ViewModel() {
 
     private val reminderSettings = appSettings.reminderSettings
         .stateIn(viewModelScope, SharingStarted.Eagerly, ReminderSettings())
 
-    val uiState: StateFlow<ReminderCalendarUiState> = combine(
+    private val appPreferences = appSettings.appPreferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppPreferences())
+
+    private val baseState = combine(
         reminderCoordinator.status,
         calendarCoordinator.status,
         reminderSettings,
@@ -61,6 +68,17 @@ class ReminderCalendarViewModel @Inject constructor(
             skipRemindersOnHolidays = reminderPrefs.skipRemindersOnHolidays,
             gradeMonitor = gradeMonitor,
             autoSilent = autoSilent,
+        )
+    }
+
+    val uiState: StateFlow<ReminderCalendarUiState> = combine(
+        baseState,
+        appPreferences,
+    ) { base, prefs ->
+        base.copy(
+            outdoorWeatherEnabled = prefs.outdoorWeatherEnabled,
+            outdoorWeatherNotifyEnabled = prefs.outdoorWeatherNotifyEnabled,
+            outdoorWeatherCityId = prefs.outdoorWeatherCityId,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ReminderCalendarUiState())
 
@@ -164,6 +182,28 @@ class ReminderCalendarViewModel @Inject constructor(
     fun restoreAutoSilentNow() {
         viewModelScope.launch { autoSilentCoordinator.restoreNow() }
     }
+
+    fun setOutdoorWeatherEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            appSettings.transformAppPreferences { it.copy(outdoorWeatherEnabled = enabled) }
+            val current = appPreferences.value
+            outdoorWeatherScheduler.syncSchedule(enabled && current.outdoorWeatherNotifyEnabled)
+        }
+    }
+
+    fun setOutdoorWeatherNotifyEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            appSettings.transformAppPreferences { it.copy(outdoorWeatherNotifyEnabled = enabled) }
+            val current = appPreferences.value
+            outdoorWeatherScheduler.syncSchedule(current.outdoorWeatherEnabled && enabled)
+        }
+    }
+
+    fun setOutdoorWeatherCityId(cityId: String) {
+        viewModelScope.launch {
+            appSettings.transformAppPreferences { it.copy(outdoorWeatherCityId = cityId) }
+        }
+    }
 }
 
 /** 提醒与日历页状态。 */
@@ -175,4 +215,7 @@ data class ReminderCalendarUiState(
     val skipRemindersOnHolidays: Boolean = true,
     val gradeMonitor: GradeMonitorStatus = GradeMonitorStatus(),
     val autoSilent: AutoSilentStatus = AutoSilentStatus(),
+    val outdoorWeatherEnabled: Boolean = true,
+    val outdoorWeatherNotifyEnabled: Boolean = true,
+    val outdoorWeatherCityId: String = "fuzhou",
 )

@@ -59,4 +59,46 @@ abstract class BaseCampusAppFunctionService : AppFunctionService() {
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun listTimetables(): TimetableListResponse =
         executor.listTimetables()
+
+    /**
+     * Find all shared free time windows (at least 30 minutes between 08:00 and 22:00) between the
+     * user's active timetable and their paired partner timetable on the requested date.
+     *
+     * @param dateIso Target date in YYYY-MM-DD format; pass null or empty string for today.
+     * @return Shared free slots response indicating whether a partner timetable is paired and all common free windows.
+     * @throws androidx.appfunctions.AppFunctionInvalidArgumentException If [dateIso] is not a valid YYYY-MM-DD date.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getSharedFreeSlots(dateIso: String? = null): SharedFreeSlotsResponse =
+        executor.getSharedFreeSlots(dateIso)
+
+    /**
+     * Read locally cached empty classrooms from the latest classroom search without making any network requests.
+     *
+     * @param dateIso Target date in YYYY-MM-DD format used to evaluate day-of-week availability; pass null or empty string for today.
+     * @param section Specific period number (1 to 11) to filter free rooms, or 0 to return all free periods in the cached day.
+     * @return Cached empty classrooms response with freshness indicator and up to 40 matching rooms.
+     * @throws androidx.appfunctions.AppFunctionInvalidArgumentException If [dateIso] is malformed or [section] is outside 0..11.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getCachedEmptyClassrooms(
+        dateIso: String? = null,
+        section: Int = 0,
+    ): CachedEmptyClassroomsResponse =
+        executor.getCachedEmptyClassrooms(dateIso, section)
+
+    /**
+     * Read locally cached course grades only when explicitly authorized by the user in Privacy & Security settings
+     * and when the biometric grades lock is disabled. Never initiates network requests or exposes account credentials.
+     *
+     * @param semester Optional academic semester filter (e.g. 2026-2027-1); pass null or empty string for recent cached grades across all terms.
+     * @param limit Maximum number of grade entries to return (1 to 30); pass 0 to default to 10.
+     * @return Privacy-gated recent grades response; check [RecentGradesResponse.authorized] before presenting data.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun getRecentGrades(
+        semester: String? = null,
+        limit: Int = 10,
+    ): RecentGradesResponse =
+        executor.getRecentGrades(semester, limit)
 }

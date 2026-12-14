@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RemoteViews 的布局与图元由 Resources.getIdentifier 按名称动态解析（ScheduleWidgets /
+  ScheduleWidgetServices），资源收缩器看不到静态引用。缺少本文件时 Release 包会把它们
+  整批删除，桌面小组件退化为白板。新增动态资源名时必须同步补到这里。
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:shrinkMode="safe"
+    tools:keep="@layout/widget_preview,@layout/widget_wakeup_classic_shell,@layout/widget_today_4x4,@layout/widget_ruler_4x4,@layout/widget_next_pill,@layout/widget_exam_countdown,@layout/item_widget_schedule_bitmap,@layout/item_widget_today_modern,@layout/widget_wakeup_loading_view,@drawable/bg_widget_glass_chip,@drawable/bg_widget_glass_urgent_chip,@drawable/widget_color_bar" />

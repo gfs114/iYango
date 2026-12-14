@@ -1,20 +1,27 @@
 package com.gfs.iyango.data.repository
 
 import android.content.Context
+import com.gfs.iyango.core.domain.runSuspendCatching
 import com.gfs.iyango.core.domain.BuiltInHolidayData
 import com.gfs.iyango.core.domain.HolidayCnJsonParser
 import com.gfs.iyango.core.domain.HolidayDayInfo
 import com.gfs.iyango.core.domain.HolidayRepositoryPort
+import com.gfs.iyango.data.network.sharedOkHttpClientBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,7 +35,7 @@ class DefaultHolidayRepository @Inject constructor(
 ) : HolidayRepositoryPort {
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        sharedOkHttpClientBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -39,12 +46,20 @@ class DefaultHolidayRepository @Inject constructor(
         File(context.filesDir, "holidays").apply { mkdirs() }
     }
 
-    private val _holidays = MutableStateFlow<Map<LocalDate, HolidayDayInfo>>(loadInitial())
+    private val _holidays = MutableStateFlow<Map<LocalDate, HolidayDayInfo>>(BuiltInHolidayData.all())
     override val holidays: StateFlow<Map<LocalDate, HolidayDayInfo>> = _holidays.asStateFlow()
+    private val hydrationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cacheMutex = Mutex()
+
+    init {
+        hydrationScope.launch {
+            cacheMutex.withLock { _holidays.value = loadInitial() }
+        }
+    }
 
     private fun loadInitial(): Map<LocalDate, HolidayDayInfo> {
         val merged = LinkedHashMap(BuiltInHolidayData.all())
-        runCatching {
+        runSuspendCatching {
             cacheDir.listFiles { file ->
                 file.isFile && file.name.startsWith("holiday_") && file.name.endsWith(".json")
             }?.sortedBy { it.name }?.forEach { file ->
@@ -65,7 +80,7 @@ class DefaultHolidayRepository @Inject constructor(
         )
         var lastError: Throwable? = null
         for (url in urls) {
-            val attempt = runCatching {
+            val attempt = runSuspendCatching {
                 val request = Request.Builder().url(url).get().build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
@@ -76,10 +91,10 @@ class DefaultHolidayRepository @Inject constructor(
                     if (parsed.isEmpty()) {
                         throw IllegalStateException("节假日数据为空或格式不匹配")
                     }
-                    File(cacheDir, "holiday_$year.json").writeText(body, Charsets.UTF_8)
-                    val next = LinkedHashMap(_holidays.value)
-                    next.putAll(parsed)
-                    _holidays.value = next
+                    cacheMutex.withLock {
+                        File(cacheDir, "holiday_$year.json").writeText(body, Charsets.UTF_8)
+                        _holidays.value = _holidays.value + parsed
+                    }
                     parsed.size
                 }
             }

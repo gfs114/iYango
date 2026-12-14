@@ -165,13 +165,22 @@ jobs:
           IYANGO_KEYSTORE_PASSWORD: ${{ secrets.IYANGO_KEYSTORE_PASSWORD }}
           IYANGO_KEY_ALIAS: ${{ secrets.IYANGO_KEY_ALIAS }}
           IYANGO_KEY_PASSWORD: ${{ secrets.IYANGO_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace --console=plain
+        run: ./gradlew :app:assembleRelease --stacktrace --console=plain
+
+      - name: Upload release mapping
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iYango-release-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: iYango-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/release/*.apk
           if-no-files-found: error
 
       - name: Generate release notes & checksums
@@ -191,7 +200,7 @@ jobs:
 
           repo = os.environ["GITHUB_REPOSITORY"]
           tag = os.environ["GITHUB_REF_NAME"]
-          apks = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))
+          apks = sorted(glob.glob("app/build/outputs/release/*.apk"))
           if not apks:
               raise SystemExit("No release APK found")
 
@@ -210,7 +219,7 @@ jobs:
                   f"| **Android 8.0+ (APK / 手机安装)** | [{name}]({url}) | {size_mb:.2f} MB |"
               )
 
-          sums_path = "app/build/outputs/apk/release/SHA256SUMS.txt"
+          sums_path = "app/build/outputs/release/SHA256SUMS.txt"
           with open(sums_path, "w", encoding="utf-8", newline="\n") as f:
               f.write("\n".join(checksum_lines) + "\n")
 
@@ -313,6 +322,7 @@ jobs:
 
           primary_apk = apks[0]
           primary_name = os.path.basename(primary_apk)
+          primary_sha256 = next(line.split()[0] for line in checksum_lines if line.endswith("  " + primary_name))
           version_code = 0
           gradle_path = "app/build.gradle.kts"
           if os.path.isfile(gradle_path):
@@ -329,9 +339,10 @@ jobs:
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "apkSizeBytes": os.path.getsize(primary_apk),
               "apkFileName": primary_name,
+              "apkSha256": primary_sha256,
               "forceUpdate": False,
           }
-          manifest_path = "app/build/outputs/apk/release/update-manifest.json"
+          manifest_path = "app/build/outputs/release/update-manifest.json"
           with open(manifest_path, "w", encoding="utf-8", newline="\n") as mf:
               json.dump(manifest_obj, mf, ensure_ascii=False, indent=2)
               mf.write("\n")
@@ -343,7 +354,7 @@ jobs:
         with:
           body_path: release-notes.md
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/release/SHA256SUMS.txt
-            app/build/outputs/apk/release/update-manifest.json
+            app/build/outputs/release/*.apk
+            app/build/outputs/release/SHA256SUMS.txt
+            app/build/outputs/release/update-manifest.json
           generate_release_notes: false

@@ -1,8 +1,11 @@
 package com.gfs.iyango.feature.main.ai
 
+import com.gfs.iyango.core.domain.runSuspendCatching
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gfs.iyango.core.domain.AiAssistantShareBus
+import com.gfs.iyango.core.domain.AiAssistantSharePayload
 import com.gfs.iyango.core.domain.AiChatHistoryPort
 import com.gfs.iyango.core.domain.AiChatMarkdownExporter
 import com.gfs.iyango.core.domain.AiChatMessage
@@ -187,6 +190,7 @@ class AiAssistantViewModel @Inject constructor(
     val filteredSessions = MutableStateFlow<List<AiChatSessionSummary>>(emptyList())
 
     private var sendJob: Job? = null
+    @Volatile private var sendGeneration = 0L
     private var sessionObserverJob: Job? = null
     private var recordingTickerJob: Job? = null
     private var speakingJob: Job? = null
@@ -194,7 +198,13 @@ class AiAssistantViewModel @Inject constructor(
 
     private val openAiAsrFailedProfiles = mutableSetOf<String>()
     private val openAiTtsFailedProfiles = mutableSetOf<String>()
-    private val lastUserImagesBySession = mutableMapOf<String, Pair<String, List<AiImagePayload>>>()
+    // 仅保留最近 2 个会话的原图字节，避免多轮图片对话把内存顶满。
+    private val lastUserImagesBySession =
+        object : LinkedHashMap<String, Pair<String, List<AiImagePayload>>>(4, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Pair<String, List<AiImagePayload>>>?,
+            ): Boolean = size > MAX_CACHED_IMAGE_SESSIONS
+        }
 
     init {
         reloadConfig()
@@ -207,7 +217,7 @@ class AiAssistantViewModel @Inject constructor(
 
     fun reloadConfig() {
         viewModelScope.launch {
-            runCatching { aiConfigStore.loadProfiles() }
+            runSuspendCatching { aiConfigStore.loadProfiles() }
                 .onSuccess { snapshot ->
                     profiles.value = snapshot.profiles
                     activeProfileId.value = snapshot.activeProfileId
@@ -215,7 +225,7 @@ class AiAssistantViewModel @Inject constructor(
                     refreshVoiceEngines()
                 }
                 .onFailure {
-                    runCatching { aiConfigStore.load() }.onSuccess { loaded ->
+                    runSuspendCatching { aiConfigStore.load() }.onSuccess { loaded ->
                         config.value = loaded
                         refreshVoiceEngines()
                     }
@@ -225,7 +235,7 @@ class AiAssistantViewModel @Inject constructor(
 
     fun selectProfile(profileId: String) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 val selected = aiConfigStore.selectProfile(profileId)
                 val snapshot = aiConfigStore.loadProfiles()
                 selected to snapshot
@@ -261,7 +271,7 @@ class AiAssistantViewModel @Inject constructor(
             ?: AiProviderProfile(id = activeId, config = updated)
         val nextProfile = activeProfile.copy(config = updated)
         viewModelScope.launch {
-            runCatching { aiConfigStore.saveProfile(nextProfile, activate = true) }
+            runSuspendCatching { aiConfigStore.saveProfile(nextProfile, activate = true) }
                 .onSuccess { snapshot ->
                     profiles.value = snapshot.profiles
                     activeProfileId.value = snapshot.activeProfileId
@@ -272,6 +282,19 @@ class AiAssistantViewModel @Inject constructor(
                     error.value = it.message ?: "保存开关状态失败"
                 }
         }
+    }
+
+    fun appendDrop(payload: AiAssistantSharePayload) {
+        if (attachedImages.value.size + payload.images.size > MAX_ATTACHED_IMAGES) {
+            error.value = "最多添加 $MAX_ATTACHED_IMAGES 张图片"
+            return
+        }
+        if (payload.text.isNotBlank()) {
+            val draft = inputText.value
+            inputText.value = if (draft.isEmpty() || draft.endsWith('\n')) draft + payload.text
+            else "$draft\n${payload.text}"
+        }
+        addImages(payload.images)
     }
 
     fun addImages(items: List<AiImagePayload>, skippedCount: Int = 0) {
@@ -378,8 +401,9 @@ class AiAssistantViewModel @Inject constructor(
         val sanitized = profile.sanitized()
         campusProfile.value = sanitized
         viewModelScope.launch {
-            val current = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
-            appSettings.updateAppPreferences(current.copy(aiCampusProfile = sanitized).sanitized())
+            appSettings.transformAppPreferences { current ->
+                current.copy(aiCampusProfile = sanitized).sanitized()
+            }
         }
     }
 
@@ -392,24 +416,22 @@ class AiAssistantViewModel @Inject constructor(
         val nextItem = shortcut.copy(id = cleanId).sanitized()
         if (nextItem.label.isEmpty() || nextItem.prompt.isEmpty()) return
         viewModelScope.launch {
-            val current = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
-            val existing = current.aiCustomShortcuts.toMutableList()
-            val idx = existing.indexOfFirst { it.id == cleanId }
-            if (idx >= 0) existing[idx] = nextItem else existing += nextItem
-            val updated = current.copy(aiCustomShortcuts = existing).sanitized()
-            customShortcuts.value = updated.aiCustomShortcuts
-            appSettings.updateAppPreferences(updated)
+            appSettings.transformAppPreferences { current ->
+                val existing = current.aiCustomShortcuts.toMutableList()
+                val idx = existing.indexOfFirst { it.id == cleanId }
+                if (idx >= 0) existing[idx] = nextItem else existing += nextItem
+                current.copy(aiCustomShortcuts = existing).sanitized()
+            }
         }
     }
 
     fun deleteCustomShortcut(id: String) {
         viewModelScope.launch {
-            val current = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
-            val updated = current.copy(
-                aiCustomShortcuts = current.aiCustomShortcuts.filterNot { it.id == id },
-            ).sanitized()
-            customShortcuts.value = updated.aiCustomShortcuts
-            appSettings.updateAppPreferences(updated)
+            appSettings.transformAppPreferences { current ->
+                current.copy(
+                    aiCustomShortcuts = current.aiCustomShortcuts.filterNot { it.id == id },
+                ).sanitized()
+            }
         }
     }
 
@@ -421,16 +443,18 @@ class AiAssistantViewModel @Inject constructor(
         }
         voiceSpeechRate.value = normalized
         viewModelScope.launch {
-            val current = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
-            appSettings.updateAppPreferences(current.copy(aiVoiceSpeechRate = normalized).sanitized())
+            appSettings.transformAppPreferences { current ->
+                current.copy(aiVoiceSpeechRate = normalized).sanitized()
+            }
         }
     }
 
     fun setVoiceAutoStopOnSilence(enabled: Boolean) {
         voiceAutoStopOnSilence.value = enabled
         viewModelScope.launch {
-            val current = runCatching { appSettings.appPreferences.first() }.getOrDefault(AppPreferences())
-            appSettings.updateAppPreferences(current.copy(aiVoiceAutoStopOnSilence = enabled).sanitized())
+            appSettings.transformAppPreferences { current ->
+                current.copy(aiVoiceAutoStopOnSilence = enabled).sanitized()
+            }
         }
     }
 
@@ -472,6 +496,7 @@ class AiAssistantViewModel @Inject constructor(
             attachedFiles.value = emptyList()
         }
 
+        val generation = ++sendGeneration
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             sending.value = true
@@ -480,6 +505,27 @@ class AiAssistantViewModel @Inject constructor(
             progressLabel.value = "思考中"
             error.value = null
             var targetSessionId: String? = null
+            val streamBufferLock = Any()
+            val streamedText = StringBuilder()
+            val streamedReasoning = StringBuilder()
+            var textDirty = false
+            var reasoningDirty = false
+            val streamFlushJob = launch flush@{
+                while (isActive) {
+                    delay(70L)
+                    synchronized(streamBufferLock) {
+                        if (generation != sendGeneration) return@flush
+                        if (textDirty) {
+                            streamingText.value = streamedText.toString()
+                            textDirty = false
+                        }
+                        if (reasoningDirty) {
+                            streamingReasoning.value = streamedReasoning.toString()
+                            reasoningDirty = false
+                        }
+                    }
+                }
+            }
             try {
                 targetSessionId = ensureSessionForPrompt(content)
                 if (imagesToSend.isNotEmpty()) {
@@ -506,14 +552,25 @@ class AiAssistantViewModel @Inject constructor(
                     files = filesToSend,
                     requestTitle = shouldRequestTitle,
                     onToolProgress = { label ->
-                        streamingText.value = ""
-                        progressLabel.value = label
+                        synchronized(streamBufferLock) {
+                            if (generation != sendGeneration) return@synchronized
+                            streamedText.setLength(0)
+                            textDirty = false
+                            streamingText.value = ""
+                            progressLabel.value = label
+                        }
                     },
                     onTextDelta = { delta ->
-                        streamingText.value += delta
+                        synchronized(streamBufferLock) {
+                            streamedText.append(delta)
+                            textDirty = true
+                        }
                     },
                     onReasoningDelta = { delta ->
-                        streamingReasoning.value += delta
+                        synchronized(streamBufferLock) {
+                            streamedReasoning.append(delta)
+                            reasoningDirty = true
+                        }
                     },
                 )
 
@@ -572,7 +629,7 @@ class AiAssistantViewModel @Inject constructor(
                 )
                 appendMessageDedup(errItem)
                 targetSessionId?.let { sid ->
-                    runCatching {
+                    runSuspendCatching {
                         chatHistory.appendMessage(
                             PersistedAiChatMessage(
                                 id = errItem.id,
@@ -586,17 +643,20 @@ class AiAssistantViewModel @Inject constructor(
                     }
                 }
             } finally {
-                sending.value = false
-                streamingText.value = ""
-                streamingReasoning.value = ""
-                progressLabel.value = ""
+                streamFlushJob.cancel()
+                if (generation == sendGeneration) clearStreamingState()
             }
         }
     }
 
     fun cancelSending() {
+        sendGeneration++
         sendJob?.cancel()
         sendJob = null
+        clearStreamingState()
+    }
+
+    private fun clearStreamingState() {
         sending.value = false
         streamingText.value = ""
         streamingReasoning.value = ""
@@ -1234,7 +1294,7 @@ class AiAssistantViewModel @Inject constructor(
             val today = now.toLocalDate()
             val dynamic = mutableListOf<String>()
 
-            val hasUpcomingExam = runCatching {
+            val hasUpcomingExam = runSuspendCatching {
                 examRepository.observeAll().first().any { exam ->
                     exam.status != ExamStatus.CANCELLED &&
                         exam.startDateOrNull()?.let { d -> !d.isBefore(today) && !d.isAfter(today.plusDays(14)) } == true
@@ -1250,7 +1310,7 @@ class AiAssistantViewModel @Inject constructor(
                 dynamic += "检查下周课表冲突"
             }
 
-            val hasNewGrades = runCatching {
+            val hasNewGrades = runSuspendCatching {
                 val conn = schoolAuth.observeActiveConnection().first()
                     ?: schoolAuth.observeConnections().first().firstOrNull { it.status != SchoolConnectionStatus.LOGGED_OUT }
                 if (conn != null) {
@@ -1310,7 +1370,7 @@ class AiAssistantViewModel @Inject constructor(
                     filteredSessions.value = if (cleanQuery.isEmpty()) {
                         list
                     } else {
-                        runCatching { chatHistory.searchSessions(cleanQuery) }.getOrDefault(list)
+                        runSuspendCatching { chatHistory.searchSessions(cleanQuery) }.getOrDefault(list)
                     }
                 }
         }
@@ -1467,6 +1527,7 @@ class AiAssistantViewModel @Inject constructor(
         const val MAX_ATTACHED_IMAGES = 3
         const val MAX_ATTACHED_FILES = 3
         private const val MAX_HISTORY_ITEMS = 20
+        private const val MAX_CACHED_IMAGE_SESSIONS = 2
 
         internal val DEFAULT_STARTER_PROMPTS = listOf(
             "今天还有什么课",

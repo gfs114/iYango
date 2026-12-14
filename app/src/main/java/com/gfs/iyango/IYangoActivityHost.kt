@@ -1,6 +1,7 @@
 package com.gfs.iyango
 
 import android.graphics.Typeface
+import android.util.LruCache
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
@@ -25,19 +27,25 @@ import com.gfs.iyango.core.model.WallpaperSwitchMode
 import com.gfs.iyango.feature.main.resolveGrayTextColors
 import java.io.File
 import java.time.ZonedDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
-/** 自定义字体 FontFamily 进程级缓存：同一路径只 `Typeface.createFromFile` 一次。 */
+/** 有界字体缓存；磁盘解析只在 IO 线程执行，缓存命中可同步用于首帧。 */
 private object CustomFontFamilyCache {
-    private val cache = HashMap<String, FontFamily?>()
+    private val cache = LruCache<String, FontFamily>(4)
 
-    fun fontFamily(path: String?): FontFamily? {
+    fun cached(path: String?): FontFamily? =
+        if (path == null) null else synchronized(cache) { cache.get(path) }
+
+    suspend fun fontFamily(path: String?): FontFamily? {
         if (path == null) return null
-        synchronized(cache) {
-            if (cache.containsKey(path)) return cache[path]
+        cached(path)?.let { return it }
+        return withContext(Dispatchers.IO) {
             val family = runCatching { FontFamily(Typeface.createFromFile(File(path))) }.getOrNull()
-            cache[path] = family
-            return family
+                ?: return@withContext null
+            synchronized(cache) { cache.put(path, family) }
+            family
         }
     }
 }
@@ -110,7 +118,12 @@ fun IYangoActivityHost(
             ThemeMode.SYSTEM -> systemDark
         }
     }
-    val customFontFamily = remember(customFontPath) { CustomFontFamilyCache.fontFamily(customFontPath) }
+    val customFontFamily by produceState<FontFamily?>(
+        initialValue = CustomFontFamilyCache.cached(customFontPath),
+        key1 = customFontPath,
+    ) {
+        value = CustomFontFamilyCache.fontFamily(customFontPath)
+    }
     val (secondaryTextOverride, tertiaryTextOverride) = remember(
         appPrefs.grayTextMode,
         appPrefs.grayTextCustomHex,

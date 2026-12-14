@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -147,44 +148,61 @@ class WidgetConfigActivity : ComponentActivity() {
         setContent {
             val themeViewModel: ThemeViewModel = hiltViewModel()
             val settings by themeViewModel.settings.collectAsStateWithLifecycle()
+            val appPreferences by themeViewModel.appPreferences.collectAsStateWithLifecycle()
+            val darkTheme = settings.themeMode == com.gfs.iyango.core.domain.ThemeMode.DARK ||
+                (settings.themeMode == com.gfs.iyango.core.domain.ThemeMode.SYSTEM &&
+                    androidx.compose.foundation.isSystemInDarkTheme())
+            // 组件配置页同样启用边到边，系统栏图标必须跟随实际明暗，否则反色时不可见。
+            LaunchedEffect(darkTheme) {
+                val window = this@WidgetConfigActivity.window ?: return@LaunchedEffect
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
             IYangoTheme(
-                darkTheme = settings.themeMode == com.gfs.iyango.core.domain.ThemeMode.DARK ||
-                    (settings.themeMode == com.gfs.iyango.core.domain.ThemeMode.SYSTEM &&
-                        androidx.compose.foundation.isSystemInDarkTheme()),
+                darkTheme = darkTheme,
                 accentHex = settings.accentHex,
                 dynamicColor = settings.dynamicColor,
                 tintBackground = settings.tintBackground,
             ) {
-                val widgetGlassPalette = remember(settings.globalGlass) { settings.globalGlass.toGlassPalette() }
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalGlassPalette provides widgetGlassPalette,
+                    com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled provides appPreferences.animationsEnabled,
                 ) {
-                    GlassBackdropHost(modifier = Modifier.fillMaxSize()) {
-                    if (configLoaded.value) {
-                        // 阶段一：数据库尚无该 widgetId 记录 → 课表快速绑定。
-                        if (initialConfig.value == null) {
-                            QuickBindScreen(
-                                timetableRepository = timetableRepository,
-                                error = error.value,
-                                saving = saving.value,
-                                onCancel = ::cancel,
-                                onBind = ::quickBind,
-                                onAdvanced = { initialConfig.value = WidgetConfig(widgetId = widgetId, layout = layout) },
-                            )
-                        } else {
-                            WidgetStyleScreen(
-                                initial = initialConfig.value!!,
-                                timetables = timetableRepository,
-                                effectiveSchedule = effectiveSchedule,
-                                error = error.value,
-                                saving = saving.value,
-                                onCancel = ::cancel,
-                                onSave = ::save,
-                            )
+                    val widgetGlassPalette =
+                        remember(settings.globalGlass) { settings.globalGlass.toGlassPalette() }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalGlassPalette provides widgetGlassPalette,
+                    ) {
+                        GlassBackdropHost(modifier = Modifier.fillMaxSize()) {
+                            if (configLoaded.value) {
+                                // 阶段一：数据库尚无该 widgetId 记录 → 课表快速绑定。
+                                if (initialConfig.value == null) {
+                                    QuickBindScreen(
+                                        timetableRepository = timetableRepository,
+                                        error = error.value,
+                                        saving = saving.value,
+                                        onCancel = ::cancel,
+                                        onBind = ::quickBind,
+                                        onAdvanced = {
+                                            initialConfig.value = WidgetConfig(widgetId = widgetId, layout = layout)
+                                        },
+                                    )
+                                } else {
+                                    WidgetStyleScreen(
+                                        initial = initialConfig.value!!,
+                                        timetables = timetableRepository,
+                                        effectiveSchedule = effectiveSchedule,
+                                        error = error.value,
+                                        saving = saving.value,
+                                        onCancel = ::cancel,
+                                        onSave = ::save,
+                                    )
+                                }
+                            } else {
+                                Text(error.value ?: "正在读取组件设置…", modifier = Modifier.padding(32.dp))
+                            }
                         }
-                    } else {
-                        Text(error.value ?: "正在读取组件设置…", modifier = Modifier.padding(32.dp))
-                    }
                     }
                 }
             }
@@ -645,7 +663,7 @@ private fun StylePreviewCard(config: WidgetConfig, occurrences: List<CourseOccur
                                     )
                                 }
                                 Text(
-                                    text = "当前课表 · 今日${previewCount}节",
+                                    text = "当前课表 今日${previewCount}节",
                                     fontSize = 10.sp,
                                     color = secondaryTextColor,
                                     maxLines = 1,
@@ -775,8 +793,8 @@ private fun StylePreviewCard(config: WidgetConfig, occurrences: List<CourseOccur
                                         maxLines = 1,
                                     )
                                     Text(
-                                        text = first?.let { "${it.course.classroom.ifBlank { "A302" }} · ${ScheduleWidgets.timeRange(it, "-")}" }
-                                            ?: "明理楼 A302 · 08:00-09:40",
+                                        text = first?.let { "${it.course.classroom.ifBlank { "A302" }} ${ScheduleWidgets.timeRange(it, "-")}" }
+                                            ?: "明理楼 A302 08:00-09:40",
                                         fontSize = 11.sp,
                                         color = secondaryTextColor,
                                         maxLines = 1,
@@ -817,7 +835,7 @@ private fun StylePreviewCard(config: WidgetConfig, occurrences: List<CourseOccur
                                     Text("高等数学（上）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = primaryTextColor)
                                     Text("3天", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                                 }
-                                Text("11/24 09:00-11:00 · A302 · 12号座", fontSize = 10.sp, color = secondaryTextColor)
+                                Text("11/24 09:00-11:00 A302 12号座", fontSize = 10.sp, color = secondaryTextColor)
                             }
                         }
                         else -> {

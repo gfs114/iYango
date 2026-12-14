@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -199,7 +199,7 @@ fun RuntimeLogScreen(
         topBar = {
             GlassTopBar(
                 title = "运行日志",
-                subtitle = "共 ${summary.count} 条 · ${summary.bytes / 1024} KB",
+                subtitle = "共 ${summary.count} 条，${summary.bytes / 1024} KB",
                 navigationIcon = {
                     GlassTopBarIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -287,7 +287,12 @@ fun RuntimeLogScreen(
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(filtered) { event ->
+                        // 同毫秒的两条相同日志会让上面的组合 key 重复并直接崩溃，改为按下标定位。
+                        itemsIndexed(
+                            items = filtered,
+                            key = { index, _ -> index },
+                            contentType = { _, _ -> "runtime-log" },
+                        ) { _, event ->
                             RuntimeLogCard(event = event)
                         }
                     }
@@ -380,7 +385,7 @@ private fun RuntimeLogCard(event: DiagnosticEvent) {
                     }
                 }
                 Text(
-                    text = "${event.durationMs}ms · $timeText",
+                    text = "${event.durationMs}ms，$timeText",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

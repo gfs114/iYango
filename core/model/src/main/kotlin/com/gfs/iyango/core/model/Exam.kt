@@ -86,6 +86,8 @@ data class Exam(
     companion object {
         val COUNTDOWN_CATEGORY_PRESETS: List<String> = listOf(
             "考试",
+            "作业",
+            "实验",
             "证书考级",
             "报名截止",
             "放假",

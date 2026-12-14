@@ -20,16 +20,14 @@ import androidx.core.graphics.drawable.IconCompat
 import com.gfs.iyango.core.domain.ReminderPlanItem
 import com.gfs.iyango.core.domain.ReminderPlatformPort
 import com.gfs.iyango.core.domain.ReminderScheduleResult
+import com.gfs.iyango.core.domain.runSuspendCatching
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -243,8 +241,12 @@ internal object ReminderNotifications {
     /** 常驻进度与倒计时圆环的刷新步长（1 分钟）。 */
     private const val PROGRESS_TICK_MILLIS = 60 * 1000L
 
+    /** Android 16+ 走 Live Update，进度只需低频校正，避免频繁唤醒与推送限流。 */
+    private const val LIVE_PROGRESS_TICK_MILLIS = 5 * 60 * 1000L
+
     /** 对齐整分后额外留出的触发余量（避免闹钟提前几十毫秒唤醒导致仍算上一分钟）。 */
     private const val PROGRESS_TICK_MARGIN_MILLIS = 250L
+    private const val PROGRESS_TICK_WINDOW_MILLIS = 5 * 60 * 1000L
 
     internal const val PREVIEW_ID_PREFIX = "preview:"
 
@@ -452,11 +454,15 @@ internal object ReminderNotifications {
             )
     }
 
-    internal fun nextProgressTickAt(phaseEnd: Long, now: Long): Long? {
+    internal fun nextProgressTickAt(
+        phaseEnd: Long,
+        now: Long,
+        tickMillis: Long = PROGRESS_TICK_MILLIS,
+    ): Long? {
         val remain = phaseEnd - now
-        if (remain <= PROGRESS_TICK_MILLIS) return null
-        val nextFullMinutes = (remain - 1L) / PROGRESS_TICK_MILLIS
-        val aligned = phaseEnd - nextFullMinutes * PROGRESS_TICK_MILLIS + PROGRESS_TICK_MARGIN_MILLIS
+        if (remain <= tickMillis) return null
+        val nextFullMinutes = (remain - 1L) / tickMillis
+        val aligned = phaseEnd - nextFullMinutes * tickMillis + PROGRESS_TICK_MARGIN_MILLIS
         val nextTick = maxOf(aligned, now + 1_000L)
         return nextTick.takeIf { it < phaseEnd }
     }
@@ -473,7 +479,12 @@ internal object ReminderNotifications {
             ReminderPhase.IN_CLASS -> entry.endAtMillis ?: return
             else -> return
         }
-        val nextTick = nextProgressTickAt(phaseEnd, now) ?: return
+        // Android 16+ 的倒计时进度由系统 Live Update 承载，但进度值仍是静态快照，
+        // 完全不刷新会让进度条整节课停在初始百分比；这里只把节奏放粗到 5 分钟，
+        // 依旧用非唤醒 RTC，不逐分钟唤醒应用。
+        val usesLiveUpdate = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+        val tickMillis = if (usesLiveUpdate) LIVE_PROGRESS_TICK_MILLIS else PROGRESS_TICK_MILLIS
+        val nextTick = nextProgressTickAt(phaseEnd, now, tickMillis) ?: return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = PendingIntent.getBroadcast(
             context,
@@ -481,13 +492,14 @@ internal object ReminderNotifications {
             ReminderIntentsInternal.intent(context, entry, ownerId, ReminderIntentsInternal.PHASE_PROGRESS),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+        // 非唤醒、宽窗口的批量闹钟：睡眠时不为进度条耗电，边界闹钟仍负责阶段切换。
         runCatching {
-            if (exactAllowed) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTick, pending)
-            } else {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTick, pending)
-            }
+            manager.setWindow(
+                AlarmManager.RTC,
+                nextTick,
+                maxOf(PROGRESS_TICK_WINDOW_MILLIS, tickMillis),
+                pending,
+            )
         }
     }
 
@@ -680,10 +692,11 @@ internal object ReminderIntentsInternal {
     const val EXTRA_TRIGGER_AT = "triggerAt"
     const val EXTRA_PAYLOAD_HASH = "payloadHash"
 
-    /** 触发阶段：pre=课前横幅，start=上课时刻切换为课中，progress=课前/课中进度条定时刷新。 */
+    /** 触发阶段：pre=课前，start=上课，end=下课清理，progress=旧系统进度条低频刷新。 */
     const val EXTRA_PHASE = "phase"
     const val PHASE_PRE = "pre"
     const val PHASE_START = "start"
+    const val PHASE_END = "end"
     const val PHASE_PROGRESS = "progress"
 
     fun intent(context: Context, item: StoredReminder, ownerId: String, phase: String): Intent =
@@ -695,7 +708,11 @@ internal object ReminderIntentsInternal {
             // start 触发点用开始时刻复核，pre 触发点用现有触发时刻复核。
             putExtra(
                 EXTRA_TRIGGER_AT,
-                if (phase == PHASE_START) item.startAtMillis else item.triggerAtMillis,
+                when (phase) {
+                    PHASE_START -> item.startAtMillis
+                    PHASE_END -> item.endAtMillis ?: 0L
+                    else -> item.triggerAtMillis
+                },
             )
             putExtra(EXTRA_PAYLOAD_HASH, item.payloadHash)
             putExtra(EXTRA_PHASE, phase)
@@ -804,10 +821,20 @@ class AndroidReminderPlatform @Inject constructor(
             } else {
                 null
             }
-            if (preError == null && startError == null) {
+            val endError = item.endAtMillis?.takeIf { it > now }?.let { endAt ->
+                scheduleTrigger(
+                    manager,
+                    item,
+                    ownerId,
+                    ReminderIntentsInternal.PHASE_END,
+                    endAt,
+                    exactAllowed,
+                )
+            }
+            if (preError == null && startError == null && endError == null) {
                 scheduled += item
             } else {
-                failures += "${item.courseName}：${preError ?: startError ?: "排程失败"}"
+                failures += "${item.courseName}：${preError ?: startError ?: endError ?: "排程失败"}"
             }
         }
         val finalItems = scheduled
@@ -862,6 +889,9 @@ class AndroidReminderPlatform @Inject constructor(
             if (exactAllowed) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
             } else {
+                // 没有精确闹钟权限时不能退回 setWindow：Doze 下取整窗口的后台闹钟会被
+                // 推迟到维护窗口，课程提醒可能晚几十分钟到数小时。setAndAllowWhileIdle
+                // 在 Doze 下仍保证 ~9 分钟内送达，且每天触发次数极少，耗电可接受。
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
             }
         }
@@ -870,7 +900,11 @@ class AndroidReminderPlatform @Inject constructor(
 
     private fun cancelInternal(occurrenceId: String) {
         // 新版双触发点逐一取消；同时兼容取消旧版本的单触发点 PendingIntent。
-        val phases = listOf(ReminderIntentsInternal.PHASE_PRE, ReminderIntentsInternal.PHASE_START)
+        val phases = listOf(
+            ReminderIntentsInternal.PHASE_PRE,
+            ReminderIntentsInternal.PHASE_START,
+            ReminderIntentsInternal.PHASE_END,
+        )
         phases.forEach { phase ->
             val pending = PendingIntent.getBroadcast(
                 context,
@@ -947,10 +981,14 @@ class AndroidReminderPlatform @Inject constructor(
 class ReminderReceiver : android.content.BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ReminderIntentsInternal.ACTION -> showReminder(context, intent)
-            ReminderIntentsInternal.ACTION_DISMISS -> dismissReminder(context, intent)
-            else -> return
+        if (intent.action != ReminderIntentsInternal.ACTION &&
+            intent.action != ReminderIntentsInternal.ACTION_DISMISS
+        ) return
+        goAsyncWithTimeout {
+            when (intent.action) {
+                ReminderIntentsInternal.ACTION -> showReminder(context, intent)
+                ReminderIntentsInternal.ACTION_DISMISS -> dismissReminder(context, intent)
+            }
         }
     }
 
@@ -975,6 +1013,7 @@ class ReminderReceiver : android.content.BroadcastReceiver() {
         }
         val expectedAt = when (phase) {
             ReminderIntentsInternal.PHASE_START -> entry.startAtMillis
+            ReminderIntentsInternal.PHASE_END -> entry.endAtMillis ?: 0L
             else -> entry.triggerAtMillis
         }
         if (triggerAt != expectedAt) return
@@ -1020,16 +1059,13 @@ class SystemEventReceiver : android.content.BroadcastReceiver() {
             -> Unit
             else -> return
         }
-        val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                runCatching { reminderCoordinator.refresh() }
-                runCatching { autoSilentCoordinator.refresh() }
-                runCatching { calendarCoordinator.refresh() }
-                runCatching { gradeMonitorCoordinator.syncSchedule() }
-                runCatching { WidgetRefreshAlarm.refreshAll(context) }
-            } finally {
-                pending.finish()
+        if (!CampusWorkScheduler.enqueueSystemResync(context)) {
+            goAsyncWithTimeout {
+                runSuspendCatching { reminderCoordinator.refresh() }
+                runSuspendCatching { autoSilentCoordinator.refresh() }
+                runSuspendCatching { calendarCoordinator.refresh() }
+                runSuspendCatching { gradeMonitorCoordinator.syncSchedule() }
+                runSuspendCatching { WidgetRefreshAlarm.refreshAll(context) }
             }
         }
     }

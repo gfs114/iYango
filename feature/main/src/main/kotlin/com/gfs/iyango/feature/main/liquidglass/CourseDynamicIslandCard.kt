@@ -2,6 +2,7 @@ package com.gfs.iyango.feature.main.liquidglass
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -76,10 +78,11 @@ fun CourseDynamicIslandCard(
     val durationMs = (endTimeMs - startTimeMs).coerceAtLeast(1L)
     val remainingMs = (endTimeMs - nowMs).coerceAtLeast(0L)
     val progress = ((nowMs - startTimeMs).toFloat() / durationMs).coerceIn(0f, 1f)
-    // 进度推进带动画过渡，避免每秒一次的跳变。
+    // 进度推进带动画过渡，避免每秒一次的跳变；用户关闭界面动画时直接snap。
+    val motionEnabled = LocalMotionEnabled.current
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(durationMillis = 450, easing = LinearEasing),
+        animationSpec = if (motionEnabled) tween(durationMillis = 450, easing = LinearEasing) else snap(),
         label = "courseIslandProgress",
     )
 

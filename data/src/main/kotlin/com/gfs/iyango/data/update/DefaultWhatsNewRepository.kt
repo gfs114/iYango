@@ -9,19 +9,18 @@ import com.gfs.iyango.core.domain.WhatsNewNotesParser
 import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.domain.WhatsNewRelease
 import com.gfs.iyango.core.domain.WhatsNewUpgradeEvaluator
+import com.gfs.iyango.data.network.readBodyCancellable
+import com.gfs.iyango.data.network.sharedOkHttpClientBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,11 +29,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 
 /**
  * 更新后首次打开全屏更新页仓储（方案 A：离线内置资产 + 应用内下载前缓存 + GitHub Tag 镜像兜底）。
@@ -87,7 +83,11 @@ class DefaultWhatsNewRepository internal constructor(
     @Volatile
     private var needsRemoteFallback = false
 
-    override fun evaluateSyncOnLaunch(): WhatsNewRelease? {
+    override suspend fun evaluateSyncOnLaunch(): WhatsNewRelease? = withContext(Dispatchers.IO) {
+        evaluateOnLaunchBlocking()
+    }
+
+    private fun evaluateOnLaunchBlocking(): WhatsNewRelease? {
         if (evaluated) return _pendingRelease.value
         synchronized(this) {
             if (evaluated) return _pendingRelease.value
@@ -286,11 +286,11 @@ class DefaultWhatsNewRepository internal constructor(
         private val WHATS_NEW_JSON = Json { ignoreUnknownKeys = true }
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            sharedOkHttpClientBuilder()
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(6, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .followSslRedirects(true)
+                .followSslRedirects(false)
                 .build()
         }
 
@@ -299,7 +299,7 @@ class DefaultWhatsNewRepository internal constructor(
 
         private fun readPackageInstallInfo(context: Context): PackageInstallInfo {
             val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-            val name = info?.versionName?.trim().orEmpty().ifEmpty { "1.6" }
+            val name = info?.versionName?.trim().orEmpty().ifEmpty { FALLBACK_VERSION_NAME }
             val code = when {
                 info == null -> 0L
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> info.longVersionCode
@@ -323,44 +323,22 @@ class DefaultWhatsNewRepository internal constructor(
                 .header("Accept", "application/vnd.github+json, application/json")
                 .get()
                 .build()
-            val call = httpClient.newCall(request)
-            return suspendCancellableCoroutine { cont ->
-                cont.invokeOnCancellation { call.cancel() }
-                call.enqueue(
-                    object : Callback {
-                        override fun onFailure(call: Call, e: IOException) {
-                            if (cont.isActive) cont.resumeWithException(e)
-                        }
-
-                        override fun onResponse(call: Call, response: Response) {
-                            response.use { res ->
-                                if (!res.isSuccessful) {
-                                    if (cont.isActive) cont.resumeWithException(IOException("HTTP ${res.code}"))
-                                    return
-                                }
-                                val body = res.body
-                                if (body == null) {
-                                    if (cont.isActive) cont.resume("")
-                                    return
-                                }
-                                val bytes = body.byteStream().use { input ->
-                                    val buffer = ByteArray(4096)
-                                    val out = java.io.ByteArrayOutputStream()
-                                    var total = 0
-                                    while (true) {
-                                        val read = input.read(buffer)
-                                        if (read <= 0) break
-                                        total += read
-                                        if (total > MAX_BODY_BYTES) throw IOException("响应体过大")
-                                        out.write(buffer, 0, read)
-                                    }
-                                    out.toByteArray()
-                                }
-                                if (cont.isActive) cont.resume(bytes.toString(Charsets.UTF_8))
-                            }
-                        }
-                    },
-                )
+            return httpClient.newCall(request).readBodyCancellable { res ->
+                if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
+                val bytes = res.body.byteStream().use { input ->
+                    val buffer = ByteArray(4096)
+                    val out = java.io.ByteArrayOutputStream()
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_BODY_BYTES) throw IOException("响应体过大")
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                }
+                bytes.toString(Charsets.UTF_8)
             }
         }
     }

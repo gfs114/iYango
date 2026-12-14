@@ -384,7 +384,7 @@ private fun WallpaperAutoSwitchCard(
                     }
                     val fmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
                     Text(
-                        text = "选择城市（离线推算今日日出 ${sr.format(fmt)} · 日落 ${ss.format(fmt)}）",
+                        text = "选择城市（离线推算今日日出 ${sr.format(fmt)}，日落 ${ss.format(fmt)}）",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -482,7 +482,7 @@ private fun WallpaperAutoSwitchCard(
                             Column(Modifier.weight(1f)) {
                                 Text(period.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
-                                    text = "${period.hoursLabel} · ${if (path != null) "已设置" else "跟随默认"}",
+                                    text = "${period.hoursLabel}，${if (path != null) "已设置" else "跟随默认"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -656,14 +656,14 @@ private fun BingDailyWallpaperCard(
                 if (info.title.isNotBlank()) {
                     Text(info.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 }
-                Text(
-                    text = buildString {
-                        if (info.date.isNotBlank()) append("${info.date} · ")
-                        append(info.copyright)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val attribution = listOf(info.date, info.copyright).filter(String::isNotBlank).joinToString("，")
+                if (attribution.isNotBlank()) {
+                    Text(
+                        text = attribution,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

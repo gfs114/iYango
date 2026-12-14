@@ -65,7 +65,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="text/calendar" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/json" />
@@ -119,6 +118,27 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".ProcessTextToAiActivity"
+            android:exported="true"
+            android:label="@string/process_text_ai_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 任意门按完整类名显式调用。独立任务栈隔离 NEW_TASK | CLEAR_TASK，避免清空主窗口。 -->
+        <activity
+            android:name=".MagicPortalActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.magicportal" />
+
         <activity
             android:name=".WidgetConfigActivity"
             android:exported="true"
@@ -128,6 +148,7 @@
         <activity
             android:name=".SecondaryPageActivity"
             android:exported="false"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.IYango"
             android:windowSoftInputMode="adjustResize" />
 
@@ -271,6 +292,21 @@
         <receiver
             android:name="com.gfs.iyango.platform.android.GradeNotificationDismissReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name="com.gfs.iyango.platform.android.ApkInstallStatusReceiver"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <receiver
             android:name="com.gfs.iyango.platform.android.SystemEventReceiver"

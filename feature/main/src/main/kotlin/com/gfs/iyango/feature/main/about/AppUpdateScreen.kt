@@ -5,6 +5,12 @@ package com.gfs.iyango.feature.main.about
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +62,8 @@ import com.gfs.iyango.core.designsystem.component.StatusBadge
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidFilterChip
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidOutlinedButton
+import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
+import com.gfs.iyango.core.domain.ApkInstallState
 import com.gfs.iyango.core.domain.AppUpdateCheckState
 import com.gfs.iyango.core.domain.AppUpdateDownloadState
 import com.gfs.iyango.core.domain.AppUpdateRelease
@@ -76,6 +84,7 @@ fun AppUpdateScreen(
     val context = LocalContext.current
     val checkState by viewModel.checkState.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
+    val installState by viewModel.installState.collectAsStateWithLifecycle()
     val downloadMirror by viewModel.downloadMirror.collectAsStateWithLifecycle()
     val autoCheckEnabled by viewModel.autoCheckEnabled.collectAsStateWithLifecycle()
     val releaseHistory by viewModel.releaseHistory.collectAsStateWithLifecycle()
@@ -98,12 +107,23 @@ fun AppUpdateScreen(
     }
 
     val handleInstall: (String) -> Unit = { apkPath ->
-        val result = onInstallApk?.invoke(apkPath) ?: installDownloadedApk(context, apkPath)
-        installNotice = when (result) {
-            InstallApkResult.Launched -> null
-            InstallApkResult.PermissionRequired -> "请在系统设置中允许安装未知来源应用后重试"
-            is InstallApkResult.Failed -> result.message
+        if (onInstallApk != null) {
+            val result = onInstallApk.invoke(apkPath)
+            installNotice = when (result) {
+                InstallApkResult.Launched -> null
+                InstallApkResult.PermissionRequired -> "请在系统设置中允许安装未知来源应用后重试"
+                is InstallApkResult.Failed -> result.message
+            }
+        } else {
+            installNotice = null
+            viewModel.installApk(apkPath)
         }
+    }
+
+    val effectiveInstallNotice = installNotice ?: when (val st = installState) {
+        ApkInstallState.PermissionRequired -> "请在系统设置中允许安装未知来源应用后重试"
+        is ApkInstallState.Failed -> st.message
+        else -> null
     }
 
     LaunchedEffect(Unit) {
@@ -191,13 +211,18 @@ fun AppUpdateScreen(
                             AvailableReleaseActions(
                                 release = state.release,
                                 downloadState = downloadState,
-                                installNotice = installNotice,
+                                installState = installState,
+                                installNotice = effectiveInstallNotice,
                                 onStartDownload = {
                                     installNotice = null
                                     viewModel.startDownload(state.release)
                                 },
                                 onCancelDownload = viewModel::cancelDownload,
                                 onInstall = handleInstall,
+                                onInstallFallback = { apkPath ->
+                                    installNotice = null
+                                    viewModel.installApkWithSystemChooser(apkPath)
+                                },
                                 onOpenBrowser = openExternal,
                                 onIgnore = { viewModel.ignoreVersion(state.release.versionKey) },
                             )
@@ -369,10 +394,12 @@ private fun StatusHeaderRow(
 private fun AvailableReleaseActions(
     release: AppUpdateRelease,
     downloadState: AppUpdateDownloadState,
+    installState: ApkInstallState,
     installNotice: String?,
     onStartDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: (String) -> Unit,
+    onInstallFallback: (String) -> Unit,
     onOpenBrowser: (String) -> Unit,
     onIgnore: () -> Unit,
 ) {
@@ -428,12 +455,27 @@ private fun AvailableReleaseActions(
         }
 
         activeReady != null -> {
+            val installing = installState is ApkInstallState.Preparing ||
+                installState is ApkInstallState.Writing
+            val fallbackAvailable = (installState as? ApkInstallState.Failed)?.fallbackAvailable == true
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "已就绪 (${formatBytes(activeReady.fileSizeBytes)})",
+                    text = when (installState) {
+                        ApkInstallState.Preparing -> "正在校验安装包签名"
+                        is ApkInstallState.Writing -> "正在写入安装会话 ${(installState.progress * 100).toInt()}%"
+                        ApkInstallState.PendingUserAction -> "请在系统弹窗中确认安装"
+                        ApkInstallState.Succeeded -> "安装完成"
+                        else -> "已就绪 (${formatBytes(activeReady.fileSizeBytes)})"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                if (installState is ApkInstallState.Writing) {
+                    LinearProgressIndicator(
+                        progress = { installState.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (!installNotice.isNullOrBlank()) {
                     Text(
                         text = installNotice,
@@ -443,12 +485,22 @@ private fun AvailableReleaseActions(
                 }
                 LiquidButton(
                     onClick = { onInstall(activeReady.apkFilePath) },
+                    enabled = !installing,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text("立即安装")
+                    Text(if (installing) "准备安装中" else "立即安装")
+                }
+                if (fallbackAvailable) {
+                    LiquidOutlinedButton(
+                        onClick = { onInstallFallback(activeReady.apkFilePath) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text("切换系统安装器")
+                    }
                 }
                 LiquidOutlinedButton(
                     onClick = onStartDownload,
+                    enabled = !installing,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text("重新下载")
@@ -589,7 +641,11 @@ private fun ReleaseHistoryRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (LocalMotionEnabled.current) fadeIn() + expandVertically() else EnterTransition.None,
+            exit = if (LocalMotionEnabled.current) fadeOut() + shrinkVertically() else ExitTransition.None,
+        ) {
             Column(
                 modifier = Modifier.padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

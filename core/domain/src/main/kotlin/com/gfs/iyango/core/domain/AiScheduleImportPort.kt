@@ -544,6 +544,34 @@ sealed interface AiImportParseResult {
 }
 
 /**
+ * AI 拍图/文本识别出的单条考试、作业、实验或倒计时事项。
+ */
+data class AiParsedExamItem(
+    val subject: String,
+    val type: String = "考试",
+    val date: String = "",
+    val endDate: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val location: String = "",
+    val seat: String = "",
+    val note: String = "",
+)
+
+/**
+ * AI 拍图/文本导入「考试与作业」的解析结果。
+ */
+sealed interface AiExamImportParseResult {
+    data class Ready(
+        val items: List<AiParsedExamItem>,
+        val summary: String = "",
+        val warnings: List<String> = emptyList(),
+    ) : AiExamImportParseResult
+
+    data class Failed(val message: String) : AiExamImportParseResult
+}
+
+/**
  * BYOK 接口配置的本机加密存储端口（Android 实现位于 platform:android）。
  */
 interface AiConfigStorePort {
@@ -582,6 +610,13 @@ interface AiScheduleImportPort {
         images: List<AiImagePayload> = emptyList(),
         referenceDateIso: String = "",
     ): AiImportParseResult
+
+    suspend fun parseExamsAndTasks(
+        config: AiProviderConfig,
+        textInput: String,
+        images: List<AiImagePayload> = emptyList(),
+        referenceDateIso: String = "",
+    ): AiExamImportParseResult = AiExamImportParseResult.Failed("当前环境未启用考试与作业识图导入")
 
     suspend fun testConnection(config: AiProviderConfig): Result<String>
 

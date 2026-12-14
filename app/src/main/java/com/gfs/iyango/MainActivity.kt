@@ -1,18 +1,19 @@
 package com.gfs.iyango
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.OpenableColumns
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.gfs.iyango.core.domain.AiAssistantShareBus
@@ -22,7 +23,10 @@ import com.gfs.iyango.core.domain.AiImagePayload
 import com.gfs.iyango.core.domain.AppAppearanceSnapshot
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
+import com.gfs.iyango.core.domain.ProcessTextDestination
+import com.gfs.iyango.core.domain.ProcessTextDispatch
 import com.gfs.iyango.core.domain.ScheduleShareCodec
+import com.gfs.iyango.core.domain.ThemeMode
 import com.gfs.iyango.core.domain.WhatsNewPort
 
 import com.gfs.iyango.feature.main.IYangoMainApp
@@ -52,7 +56,7 @@ import kotlinx.coroutines.withContext
  * [SecondaryPageLauncher] 或页签切换消费，各参数均按白名单校验。
  */
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var whatsNew: WhatsNewPort
@@ -85,6 +89,29 @@ class MainActivity : ComponentActivity() {
         if (gradeNotifId != 0) {
             AndroidGradeNotificationPlatform.dismissNotification(this, gradeNotifId)
             intent?.removeExtra(AndroidGradeNotificationPlatform.EXTRA_NOTIFICATION_ID)
+        }
+        if (intent?.action == Intent.ACTION_PROCESS_TEXT) {
+            val rawText = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            intent.action = null
+            intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+            when (val destination = ProcessTextDispatch.classify(rawText)) {
+                is ProcessTextDestination.ImportToken -> {
+                    ExternalScheduleImportBus.offer(
+                        ExternalScheduleImportPayload(
+                            fileName = "process_text.txt",
+                            bytes = ByteArray(0),
+                            rawSharedText = destination.text,
+                        ),
+                    )
+                    pendingRoute.value = "importexport"
+                }
+                is ProcessTextDestination.AskAi -> {
+                    AiAssistantShareBus.offer(AiAssistantSharePayload(text = destination.text))
+                    pendingRoute.value = "aiassistant"
+                }
+                null -> Unit
+            }
+            return
         }
         val isShareToAi = intent?.component?.className?.endsWith("ShareToAiAssistantActivity") == true
         if (isShareToAi) {
@@ -170,7 +197,7 @@ class MainActivity : ComponentActivity() {
 
     private fun extractExternalScheduleUri(intent: Intent?): Uri? {
         if (intent == null) return null
-        return when (intent.action) {
+        val candidate = when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return null
                 if (uri.scheme == LaunchIntents.URI_SCHEME) null else uri
@@ -186,11 +213,12 @@ class MainActivity : ComponentActivity() {
             }
             else -> null
         }
+        return candidate?.takeIf(::isExternalContentUri)
     }
 
     private fun extractSharedStreamUris(intent: Intent?): List<Uri> {
         if (intent == null) return emptyList()
-        return when (intent.action) {
+        val candidates = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(extractSingleStreamUri(intent))
             Intent.ACTION_SEND_MULTIPLE -> {
                 @Suppress("DEPRECATION")
@@ -208,6 +236,7 @@ class MainActivity : ComponentActivity() {
             }
             else -> emptyList()
         }
+        return candidates.filter(::isExternalContentUri)
     }
 
     private fun extractSingleStreamUri(intent: Intent): Uri? {
@@ -220,28 +249,12 @@ class MainActivity : ComponentActivity() {
         return extraStream ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
     }
 
-    private fun resolveDisplayName(uri: Uri, fallback: String): String {
-        val queried = runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) cursor.getString(idx)?.trim() else null
-                } else {
-                    null
-                }
-            }
-        }.getOrNull().orEmpty()
-        return queried.ifBlank {
-            uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { fallback }
-        }
-    }
-
     private fun readSharedAiFile(uri: Uri, resolvedName: String, resolvedMime: String): AiFileAttachment? {
         val name = resolvedName.ifBlank { "document.txt" }
         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         val effectiveMime = resolvedMime.ifBlank { guessAiMime(ext) }
         val supported = ext in SHARE_FILE_EXTENSIONS ||
-            effectiveMime.startsWith("text/") ||
+            effectiveMime in SHARE_TEXT_MIMES ||
             effectiveMime in SHARE_DOC_MIMES
         if (!supported) return null
         val bytes = readCappedBytes(uri, maxBytes = 10 * 1024 * 1024) ?: return null
@@ -265,68 +278,9 @@ class MainActivity : ComponentActivity() {
         "csv" -> "text/csv"
         "json" -> "application/json"
         "md" -> "text/markdown"
-        else -> "text/plain"
+        "txt" -> "text/plain"
+        else -> ""
     }
-
-    private fun compressSharedImageUri(uri: Uri, resolvedName: String = ""): AiImagePayload? = runCatching {
-        val raw = readCappedBytes(uri, maxBytes = 24 * 1024 * 1024) ?: return@runCatching null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        val maxDim = 1600
-        var sample = 1
-        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
-            sample *= 2
-        }
-        val sampled = BitmapFactory.decodeByteArray(
-            raw,
-            0,
-            raw.size,
-            BitmapFactory.Options().apply { inSampleSize = sample },
-        ) ?: return@runCatching null
-        val scaled = try {
-            val maxSide = maxOf(sampled.width, sampled.height)
-            if (maxSide > maxDim) {
-                val ratio = maxDim.toFloat() / maxSide
-                val w = (sampled.width * ratio).toInt().coerceAtLeast(1)
-                val h = (sampled.height * ratio).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(sampled, w, h, true).also {
-                    if (it !== sampled) sampled.recycle()
-                }
-            } else {
-                sampled
-            }
-        } catch (t: Throwable) {
-            sampled.recycle()
-            throw t
-        }
-        val jpegBytes = try {
-            val out = java.io.ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            out.toByteArray()
-        } finally {
-            scaled.recycle()
-        }
-        if (jpegBytes.isEmpty() || jpegBytes.size > 4 * 1024 * 1024) return@runCatching null
-        val name = resolvedName.ifBlank { uri.lastPathSegment.orEmpty().substringAfterLast('/') }
-        AiImagePayload(bytes = jpegBytes, mimeType = "image/jpeg", displayName = name)
-    }.getOrNull()
-
-    private fun readCappedBytes(uri: Uri, maxBytes: Int = 5 * 1024 * 1024): ByteArray? = runCatching {
-        contentResolver.openInputStream(uri)?.use { stream ->
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val n = stream.read(buf)
-                if (n <= 0) break
-                total += n
-                if (total > maxBytes) return null
-                out.write(buf, 0, n)
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
 
     internal data class ParsedExternalTarget(
         val courseId: Long? = null,
@@ -344,6 +298,9 @@ class MainActivity : ComponentActivity() {
         /** 启动屏退场淡出时长。 */
         private const val SPLASH_EXIT_FADE_MS = 180L
 
+        /** 更新页判定的最长等待：超时按「无更新页」放行，绝不无限挂启动屏。 */
+        internal const val WHATS_NEW_READY_TIMEOUT_MS = 600L
+
         /**
          * 启动屏停留判定：仅冷启动且未超过总超时上限时，等待主题外观快照就绪（及更新页
          * 一镜到底锚点首帧测量完成）；返回 `false` 即放行首帧绘制，避免重建/就绪/超时卡屏。
@@ -353,17 +310,20 @@ class MainActivity : ComponentActivity() {
             themeSettingsReady: Boolean,
             elapsedMs: Long,
             awaitingHandoffTarget: Boolean = false,
+            preferencesReady: Boolean = true,
         ): Boolean {
             if (!isColdStart || elapsedMs > SPLASH_KEEP_TIMEOUT_MS) return false
-            if (!themeSettingsReady) return true
+            // 外观偏好与主题设置共用一条 DataStore 流，但首帧动画判定读的是偏好，
+            // 两者都就绪才放行，避免第一帧用默认值闪一下。
+            if (!themeSettingsReady || !preferencesReady) return true
             return awaitingHandoffTarget && elapsedMs <= SPLASH_HANDOFF_WAIT_MS
         }
 
-        private val SHARE_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
         private val SHARE_FILE_EXTENSIONS = setOf(
             "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
             "txt", "md", "csv", "json", "epub", "mobi",
         )
+        private val SHARE_TEXT_MIMES = setOf("text/plain", "text/markdown", "text/csv")
         private val SHARE_DOC_MIMES = setOf(
             "application/pdf",
             "application/msword",
@@ -424,21 +384,35 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val isColdStart = savedInstanceState == null
-        val hasSyncWhatsNew = if (isColdStart) whatsNew.evaluateSyncOnLaunch() != null else false
+        var hasSyncWhatsNew by mutableStateOf(false)
+        var launchWhatsNewReady by mutableStateOf(!isColdStart)
         if (isColdStart) {
-            lifecycleScope.launch { whatsNew.resolveRemoteFallbackIfNeeded() }
+            lifecycleScope.launch {
+                // 更新页判定是一次磁盘/网络操作，异常不能把 launchWhatsNewReady 永久留在 false
+                // （那样启动屏会一直挂着），因此失败按「没有更新页」处理并务必置位。
+                hasSyncWhatsNew = runCatching { whatsNew.evaluateSyncOnLaunch() != null }.getOrDefault(false)
+                launchWhatsNewReady = true
+                runCatching { whatsNew.resolveRemoteFallbackIfNeeded() }
+            }
         }
-        val armSplashHandoff = hasSyncWhatsNew &&
+        fun shouldArmSplashHandoff(): Boolean = hasSyncWhatsNew &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             AppAppearanceSnapshot.appPreferences.animationsEnabled
 
         splash.setKeepOnScreenCondition {
-            shouldKeepSplashOnScreen(
-                isColdStart = isColdStart,
-                themeSettingsReady = AppAppearanceSnapshot.themeSettingsReady,
-                elapsedMs = SystemClock.elapsedRealtime() - splashAnchorElapsed,
-                awaitingHandoffTarget = armSplashHandoff && splashHandoff.targetIconBounds == null,
-            )
+            if (isColdStart && !launchWhatsNewReady &&
+                SystemClock.elapsedRealtime() - splashAnchorElapsed < WHATS_NEW_READY_TIMEOUT_MS
+            ) {
+                true
+            } else {
+                shouldKeepSplashOnScreen(
+                    isColdStart = isColdStart,
+                    themeSettingsReady = AppAppearanceSnapshot.themeSettingsReady,
+                    elapsedMs = SystemClock.elapsedRealtime() - splashAnchorElapsed,
+                    awaitingHandoffTarget = shouldArmSplashHandoff() && splashHandoff.targetIconBounds == null,
+                    preferencesReady = AppAppearanceSnapshot.preferencesReady,
+                )
+            }
         }
         if (isColdStart) {
             splash.setOnExitAnimationListener { provider ->
@@ -447,10 +421,13 @@ class MainActivity : ComponentActivity() {
                     if (removed) return
                     removed = true
                     provider.remove()
-                    // 部分系统移除 Splash 窗口后会重置边到边状态，清理完成后重申一次。
+                    // 部分系统移除 Splash 窗口后会重置边到边状态，清理完成后重申一次；
+                    // 但裸调 enableEdgeToEdge 会把状态栏图标冲回系统色，必须立刻按应用内
+                    // 实际生效的明暗再校正一次。
                     enableEdgeToEdge()
+                    applySystemBarAppearance(isDark = resolveCurrentDarkTheme())
                 }
-                val handedOff = armSplashHandoff &&
+                val handedOff = shouldArmSplashHandoff() &&
                     AppAppearanceSnapshot.appPreferences.animationsEnabled &&
                     splashHandoff.animate(
                         provider = provider,
@@ -460,16 +437,21 @@ class MainActivity : ComponentActivity() {
                     )
                 if (!handedOff) {
                     splashHandoff.resetImmediate()
-                    provider.view.animate()
-                        .alpha(0f)
-                        .setDuration(SPLASH_EXIT_FADE_MS)
-                        .setListener(
-                            object : android.animation.AnimatorListenerAdapter() {
-                                override fun onAnimationEnd(animation: android.animation.Animator) = finishSplash()
-                                override fun onAnimationCancel(animation: android.animation.Animator) = finishSplash()
-                            },
-                        )
-                        .start()
+                    // 用户关闭界面动画时直接移除启动屏，不再播淡出。
+                    if (!AppAppearanceSnapshot.appPreferences.animationsEnabled) {
+                        finishSplash()
+                    } else {
+                        provider.view.animate()
+                            .alpha(0f)
+                            .setDuration(SPLASH_EXIT_FADE_MS)
+                            .setListener(
+                                object : android.animation.AnimatorListenerAdapter() {
+                                    override fun onAnimationEnd(animation: android.animation.Animator) = finishSplash()
+                                    override fun onAnimationCancel(animation: android.animation.Animator) = finishSplash()
+                                },
+                            )
+                            .start()
+                    }
                 }
             }
         } else {
@@ -492,12 +474,30 @@ class MainActivity : ComponentActivity() {
                     onPendingTabConsumed = { pendingTab.value = null },
                     pendingRoute = pendingRouteState,
                     onPendingRouteConsumed = { pendingRoute.value = null },
-                    whatsNewSplashHandoffArmed = armSplashHandoff,
+                    whatsNewSplashHandoffArmed = shouldArmSplashHandoff(),
                     whatsNewIconAlpha = { splashHandoff.targetIconAlpha.floatValue },
                     whatsNewContentProgress = { splashHandoff.contentProgress.floatValue },
                     onWhatsNewIconBoundsChanged = { splashHandoff.targetIconBounds = it },
                 )
             }
+        }
+        installContentDropTarget()
+    }
+
+    /** 当前实际生效的明暗：应用内强制模式优先，跟随系统时读 Configuration。 */
+    private fun resolveCurrentDarkTheme(): Boolean = when (AppAppearanceSnapshot.themeSettings.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** 系统栏图标明暗跟随应用内主题，避免启动屏退场后回到系统默认色。 */
+    private fun applySystemBarAppearance(isDark: Boolean) {
+        val window = window ?: return
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
         }
     }
 }

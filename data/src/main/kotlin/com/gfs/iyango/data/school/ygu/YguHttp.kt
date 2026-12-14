@@ -1,22 +1,18 @@
 package com.gfs.iyango.data.school.ygu
 
+import com.gfs.iyango.data.network.readBodyCancellable
+import com.gfs.iyango.data.network.sharedOkHttpClientBuilder
+
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URL
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 
 /** 一次学校请求的原始结果；状态 0 表示请求未完成。 */
 internal class YguHttpResponse(
@@ -49,7 +45,7 @@ internal object YguHttp {
     private val FORM_MEDIA_TYPE = "application/x-www-form-urlencoded".toMediaType()
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        sharedOkHttpClientBuilder()
             .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .followRedirects(false)
             .followSslRedirects(false)
@@ -112,33 +108,18 @@ internal object YguHttp {
         }
 
         val request = builder.build()
-        return withContext(Dispatchers.IO) {
-            suspendCancellableCoroutine { cont ->
-                val call = client.newCall(request)
-                cont.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) {
-                        if (cont.isActive) {
-                            cont.resume(YguHttpResponse(0, "", emptyList(), "", describeFailure(e)))
-                        }
-                    }
-
-                    override fun onResponse(call: Call, response: Response) {
-                        val parsed = response.use { res ->
-                            try {
-                                val status = res.code
-                                val setCookies = res.headers("Set-Cookie")
-                                val location = res.header("Location").orEmpty()
-                                val text = res.body.byteStream().use(::readLimited)
-                                YguHttpResponse(status, text, setCookies, location)
-                            } catch (error: Exception) {
-                                YguHttpResponse(0, "", emptyList(), "", describeFailure(error))
-                            }
-                        }
-                        if (cont.isActive) cont.resume(parsed)
-                    }
-                })
+        return try {
+            client.newCall(request).readBodyCancellable { res ->
+                val status = res.code
+                val setCookies = res.headers("Set-Cookie")
+                val location = res.header("Location").orEmpty()
+                val text = res.body.byteStream().use(::readLimited)
+                YguHttpResponse(status, text, setCookies, location)
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            YguHttpResponse(0, "", emptyList(), "", describeFailure(error))
         }
     }
 
@@ -148,9 +129,9 @@ internal object YguHttp {
         var total = 0
         while (true) {
             val read = stream.read(buffer)
-            if (read < 0) break
+            if (read <= 0) break
             total += read
-            if (total > MAX_BODY_BYTES) break
+            if (total > MAX_BODY_BYTES) throw IOException("教务响应超过大小限制")
             output.write(buffer, 0, read)
         }
         return output.toString(Charsets.UTF_8.name())

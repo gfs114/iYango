@@ -66,7 +66,8 @@ sealed interface SecondaryPageRoute {
                 listOf(
                     "courses", "school", "schoolsync", "synchistory", "exams",
                     "timetable", "timetablecompare", "semester", "homesettings", "wallpaper", "font", "liquidglass",
-                    "dockglass", "dockglass/dev", "reminder", "importexport", "aiimport", "aiconfig", "aiassistant",
+                    "dockglass", "dockglass/dev", "reminder", "privacy", "systementries", "globalsearch",
+                    "importexport", "aiimport", "aiconfig", "aiassistant",
                     "scheduleexport", "semestersummary", "settingsbackup", "creditprogress",
                     "about", "appupdate", "whatsnew", "runtimelogs",
                 ),

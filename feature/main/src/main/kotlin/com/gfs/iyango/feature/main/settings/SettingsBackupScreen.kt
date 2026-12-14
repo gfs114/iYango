@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,14 +53,19 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.designsystem.component.SectionCard
 import com.gfs.iyango.core.designsystem.component.SettingSwitchRow
+import com.gfs.iyango.core.domain.MAX_SETTINGS_BACKUP_BYTES
 import com.gfs.iyango.core.domain.SettingsBackupPreview
 import com.gfs.iyango.core.domain.ThemeMode
 import com.gfs.iyango.core.domain.WebDavConfig
 import com.gfs.iyango.core.domain.WebDavPreset
 import com.gfs.iyango.core.model.NavigationLayout
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 设置备份页（F17）：导出版本化设置、文件预览后恢复、重置个性化设置。
@@ -123,13 +129,20 @@ fun SettingsBackupScreen(
         pendingExport?.let { exportLauncher.launch(it.fileName) }
     }
 
+    val importScope = rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()?.let(viewModel::readFile)
+            // 回调在主线程：读盘必须切到 IO，并限制体积，避免超大文件卡住 UI 或撑爆内存。
+            importScope.launch {
+                val read = withContext(Dispatchers.IO) {
+                    runCatching { readBackupBytes(context.contentResolver, uri, MAX_SETTINGS_BACKUP_BYTES) }
+                }
+                read.onSuccess(viewModel::readFile).onFailure {
+                    viewModel.reportError(it.message ?: "读取备份文件失败")
+                }
+            }
         }
     }
 
@@ -478,4 +491,26 @@ private fun startTabLabel(tab: Int): String = when (tab) {
     2 -> "成绩"
     3 -> "我的"
     else -> "今日"
+}
+
+/** 读取用户选择的备份文件，超过 [maxBytes] 立即中止。 */
+private fun readBackupBytes(
+    resolver: android.content.ContentResolver,
+    uri: android.net.Uri,
+    maxBytes: Int,
+): ByteArray {
+    val input = resolver.openInputStream(uri) ?: error("无法打开所选文件")
+    return input.use { stream ->
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(8 * 1024)
+        while (true) {
+            val read = stream.read(chunk)
+            if (read < 0) break
+            if (out.size() + read > maxBytes) {
+                error("备份文件超过 ${maxBytes / (1024 * 1024)} MB，无法导入")
+            }
+            out.write(chunk, 0, read)
+        }
+        out.toByteArray()
+    }
 }

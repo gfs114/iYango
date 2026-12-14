@@ -494,7 +494,7 @@ private fun GradesList(
                     }
                 }
             } else {
-                items(items = sorted, key = { it.id }) { record ->
+                items(items = sorted, key = { it.id }, contentType = { "grade-record" }) { record ->
                     GradeRecordCard(
                         modifier = resultModifier,
                         record = record,

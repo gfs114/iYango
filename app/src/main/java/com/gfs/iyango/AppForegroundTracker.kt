@@ -11,7 +11,11 @@ package com.gfs.iyango
  * 无泄漏保证：`onActivityStopped` 始终执行 `startedCount--`；即使在配置变更期间
  * 重建被提前中止（或处于分屏/多窗模式），也不会留下永久 +1 计数导致后续无法回到 0。
  */
-internal class AppForegroundTracker(private val onEnterForeground: () -> Unit) {
+internal class AppForegroundTracker(
+    private val onEnterForeground: () -> Unit,
+    private val onEnterBackground: () -> Unit,
+) {
+    constructor(onEnterForeground: () -> Unit) : this(onEnterForeground, {})
 
     private var startedCount = 0
     private var wasChangingConfigurations = false
@@ -26,9 +30,13 @@ internal class AppForegroundTracker(private val onEnterForeground: () -> Unit) {
     }
 
     fun onActivityStopped(isChangingConfigurations: Boolean) {
+        val wasForeground = startedCount > 0
         startedCount = (startedCount - 1).coerceAtLeast(0)
         if (startedCount == 0) {
             wasChangingConfigurations = isChangingConfigurations
+            if (wasForeground && !isChangingConfigurations) {
+                onEnterBackground()
+            }
         }
     }
 }
