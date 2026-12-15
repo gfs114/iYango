@@ -548,6 +548,8 @@ data class ThemeSettings(
     val dockGlass: DockGlassSettings = DockGlassSettings(),
     /** 全局四类液态玻璃参数（导航栏 / 卡片内容 / 交互控件 / 弹窗浮层）。 */
     val globalGlass: GlobalGlassSettings = GlobalGlassSettings(),
+    /** 液态玻璃陀螺仪定向高光（随设备倾斜实时转动边缘高光角，退后台自动停传感器）。 */
+    val gyroHighlightEnabled: Boolean = true,
     /** 用户保存的自定义液态玻璃预设方案（最多 10 个）。 */
     val savedGlassPresets: List<LiquidGlassPreset> = emptyList(),
 ) {

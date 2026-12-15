@@ -38,5 +38,8 @@
     <string name="qs_tile_ai_assistant_label">AI 助理</string>
     <string name="share_to_ai_assistant_label">发给 AI 助理</string>
     <string name="process_text_ai_label">交给 iYango AI</string>
+    <string name="dream_service_label">iYango 课表屏保</string>
+    <string name="live_wallpaper_label">iYango 动态课表壁纸</string>
+    <string name="live_wallpaper_description">实时呈现今日课程、下节课进度与考试倒计时的动态校园壁纸</string>
     <string name="app_functions_display_description">查询 iYango 中的今日课表、下一节课、双人共同空闲、缓存空教室、考试倒计时与授权后的近期成绩</string>
 </resources>

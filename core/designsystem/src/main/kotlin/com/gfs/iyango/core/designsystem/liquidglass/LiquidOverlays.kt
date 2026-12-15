@@ -183,18 +183,7 @@ fun LiquidDialogSurface(
 
         val canRefract = tier == GlassTier.FULL &&
             (shape is RoundedRectangularShape || shape is CornerBasedShape)
-        val highlightSpec = remember(hasEdge, spec.edgeWidthDp, spec.edgeBlurDp, spec.edgeAlpha) {
-            if (hasEdge) {
-                Highlight(
-                    width = spec.edgeWidthDp.dp,
-                    blurRadius = spec.edgeBlurDp.dp,
-                    alpha = spec.edgeAlpha,
-                    style = HighlightStyle.Default,
-                )
-            } else {
-                null
-            }
-        }
+        val highlightAngle = LocalGlassHighlightAngle.current
         val blurDp = if (isCompact && spec.blurDp > 0.01f) (spec.blurDp * 0.75f).dp else spec.blurDp.dp
         val lensW = if (isCompact) (spec.lensWidthDp * 0.75f).dp else spec.lensWidthDp.dp
         val lensH = if (isCompact) (spec.lensHeightDp * 0.75f).dp else spec.lensHeightDp.dp
@@ -216,7 +205,18 @@ fun LiquidDialogSurface(
                             chromaticAberration = spec.chromaticAberration,
                         )
                     },
-                    highlight = { highlightSpec },
+                    highlight = {
+                        if (hasEdge) {
+                            Highlight(
+                                width = spec.edgeWidthDp.dp,
+                                blurRadius = spec.edgeBlurDp.dp,
+                                alpha = spec.edgeAlpha,
+                                style = directionalHighlightStyle(highlightAngle()),
+                            )
+                        } else {
+                            null
+                        }
+                    },
                     shadow = {
                         if (hasShadow) {
                             Shadow(

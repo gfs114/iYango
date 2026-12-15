@@ -2,6 +2,10 @@
 
 package com.gfs.iyango.feature.main.settings
 
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import com.gfs.iyango.core.designsystem.component.GlassTopBarTextButton
 import com.gfs.iyango.core.designsystem.liquidglass.GlassBackdropHost
 import androidx.compose.ui.semantics.semantics
@@ -210,12 +214,27 @@ fun WallpaperScreen(
         ) {
             item(key = "wallpaper_engine") {
                 SectionCard(title = "动态壁纸") {
-                    LiquidOutlinedButton(
-                        onClick = { packageOrVideoPicker.launch(arrayOf("*/*")) },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("导入视频 / 包", maxLines = 1, softWrap = false)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LiquidOutlinedButton(
+                            onClick = { packageOrVideoPicker.launch(arrayOf("*/*")) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("导入视频 / 包", maxLines = 1, softWrap = false)
+                        }
+                        LiquidOutlinedButton(
+                            onClick = {
+                                if (!launchLiveWallpaperChooser(context)) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("当前系统不支持设置动态壁纸")
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("设为系统动态课表壁纸", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -1070,4 +1089,22 @@ private fun WallpaperCropDialog(
             }
         }
     }
+}
+
+private fun launchLiveWallpaperChooser(context: Context): Boolean {
+    val direct = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+        putExtra(
+            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+            ComponentName(
+                context.packageName,
+                "com.gfs.iyango.platform.android.CampusLiveWallpaperService",
+            ),
+        )
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(direct) }.isSuccess) return true
+    val fallback = Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching { context.startActivity(fallback) }.isSuccess
 }

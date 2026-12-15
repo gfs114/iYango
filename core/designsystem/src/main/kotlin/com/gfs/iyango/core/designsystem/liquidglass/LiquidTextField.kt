@@ -58,6 +58,7 @@ private fun LiquidFieldBackdropSurface(
         ) {}
     } else {
         val backdrop = rememberGlassFallbackBackdrop()
+        val highlightAngle = LocalGlassHighlightAngle.current
         Box(
             modifier = modifier.drawBackdrop(
                 backdrop = backdrop,
@@ -76,7 +77,7 @@ private fun LiquidFieldBackdropSurface(
                             width = spec.edgeWidthDp.dp,
                             blurRadius = spec.edgeBlurDp.dp,
                             alpha = spec.edgeAlpha * 0.75f,
-                            style = HighlightStyle.Default,
+                            style = directionalHighlightStyle(highlightAngle()),
                         )
                     } else {
                         null

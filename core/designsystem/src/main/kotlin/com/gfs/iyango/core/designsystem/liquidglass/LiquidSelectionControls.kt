@@ -113,6 +113,7 @@ fun LiquidCheckbox(
         contentAlignment = Alignment.Center,
     ) {
         val hasEdge = spec.edgeAlpha > 0.004f && spec.edgeWidthDp > 0.01f
+        val highlightAngle = LocalGlassHighlightAngle.current
         val boxMod = if (!useGlassBackdrop) {
             Modifier
                 .size(CheckboxBoxSize)
@@ -141,7 +142,7 @@ fun LiquidCheckbox(
                                 width = spec.edgeWidthDp.dp,
                                 blurRadius = spec.edgeBlurDp.dp,
                                 alpha = spec.edgeAlpha,
-                                style = HighlightStyle.Default,
+                                style = directionalHighlightStyle(highlightAngle()),
                             )
                         } else {
                             null
@@ -292,6 +293,7 @@ fun LiquidRadioButton(
         contentAlignment = Alignment.Center,
     ) {
         val hasEdge = spec.edgeAlpha > 0.004f && spec.edgeWidthDp > 0.01f
+        val highlightAngle = LocalGlassHighlightAngle.current
         val baseMod = if (!useGlassBackdrop) {
             Modifier
                 .size(RadioSize)
@@ -320,7 +322,7 @@ fun LiquidRadioButton(
                                 width = spec.edgeWidthDp.dp,
                                 blurRadius = spec.edgeBlurDp.dp,
                                 alpha = spec.edgeAlpha,
-                                style = HighlightStyle.Default,
+                                style = directionalHighlightStyle(highlightAngle()),
                             )
                         } else {
                             null

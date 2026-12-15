@@ -11,6 +11,7 @@ import com.gfs.iyango.core.domain.AiScheduleImportPort
 import com.gfs.iyango.core.domain.AiUsageStorePort
 import com.gfs.iyango.core.domain.AiVoiceNetworkPort
 import com.gfs.iyango.core.domain.ApkInstallPort
+import com.gfs.iyango.core.domain.AppIconPort
 import com.gfs.iyango.core.domain.AppSettingsPort
 import com.gfs.iyango.core.domain.AppUpdatePort
 import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
@@ -22,6 +23,7 @@ import com.gfs.iyango.core.domain.HolidayRepositoryPort
 import com.gfs.iyango.core.domain.CalendarCoordinatorPort
 import com.gfs.iyango.core.domain.CalendarPlatformPort
 import com.gfs.iyango.core.domain.CampusAiAssistantPort
+import com.gfs.iyango.core.domain.CampusPrintPort
 import com.gfs.iyango.core.domain.ClassroomRepositoryPort
 import com.gfs.iyango.core.domain.CourseRawStorePort
 import com.gfs.iyango.core.domain.CreditProgressPort
@@ -36,6 +38,7 @@ import com.gfs.iyango.core.domain.GradeNotificationPort
 import com.gfs.iyango.core.domain.GradeQueryPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.GalleryExportPort
+import com.gfs.iyango.core.domain.NfcTagPort
 import com.gfs.iyango.core.domain.OutdoorWeatherSchedulerPort
 import com.gfs.iyango.core.domain.PrivacyLockSessionPort
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
@@ -64,13 +67,16 @@ import com.gfs.iyango.core.domain.WidgetConfigPort
 import com.gfs.iyango.platform.android.AndroidAiCredentialStore
 import com.gfs.iyango.platform.android.AndroidAiUsageStore
 import com.gfs.iyango.platform.android.AndroidApkInstaller
+import com.gfs.iyango.platform.android.AndroidAppIconManager
 import com.gfs.iyango.platform.android.AndroidAutoSilentPlatform
 import com.gfs.iyango.platform.android.AndroidBiometricPromptManager
 import com.gfs.iyango.platform.android.AndroidCalendarPlatform
+import com.gfs.iyango.platform.android.AndroidCampusPrintManager
 import com.gfs.iyango.platform.android.AndroidCustomFontStore
 import com.gfs.iyango.platform.android.AndroidGalleryExport
 import com.gfs.iyango.platform.android.AndroidGradeCheckScheduler
 import com.gfs.iyango.platform.android.AndroidGradeNotificationPlatform
+import com.gfs.iyango.platform.android.AndroidNfcTagManager
 import com.gfs.iyango.platform.android.AndroidOutdoorWeatherScheduler
 import com.gfs.iyango.platform.android.AndroidReminderPlatform
 import com.gfs.iyango.platform.android.AndroidSchoolCredentialStore
@@ -401,6 +407,21 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun bindSystemEntryPinPort(impl: AndroidSystemEntryPinManager): SystemEntryPinPort
+
+    /** 动态应用桌面图标切换端口（activity-alias）。 */
+    @Binds
+    @Singleton
+    abstract fun bindAppIconPort(impl: AndroidAppIconManager): AppIconPort
+
+    /** 系统原生课表打印端口（PrintManager + PrintedPdfDocument）。 */
+    @Binds
+    @Singleton
+    abstract fun bindCampusPrintPort(impl: AndroidCampusPrintManager): CampusPrintPort
+
+    /** NFC 贴纸读写端口（NfcAdapter + NDEF）。 */
+    @Binds
+    @Singleton
+    abstract fun bindNfcTagPort(impl: AndroidNfcTagManager): NfcTagPort
 
     /** 系统原生生物识别 / 设备锁屏验证端口。 */
     @Binds

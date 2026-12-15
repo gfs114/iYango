@@ -51,6 +51,8 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHighlightAngle
+import com.gfs.iyango.core.designsystem.liquidglass.directionalHighlightStyle
 import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
@@ -415,6 +417,7 @@ fun LiquidBottomTabs(
             }
         }
 
+        val highlightAngle = LocalGlassHighlightAngle.current
         CompositionLocalProvider(
             LocalLiquidBottomTabSelect provides selectTab,
             LocalLiquidBottomTabEnabled provides interactive,
@@ -441,7 +444,7 @@ fun LiquidBottomTabs(
                                     width = glass.edgeWidthDp.dp,
                                     blurRadius = glass.edgeBlurDp.dp,
                                     alpha = glass.edgeAlphaBase,
-                                    style = HighlightStyle.Default
+                                    style = directionalHighlightStyle(highlightAngle())
                                 )
                             },
                             layerBlock = {
@@ -491,7 +494,8 @@ fun LiquidBottomTabs(
                     )
                 }
 
-                CompositionLocalProvider(
+                val highlightAngle = LocalGlassHighlightAngle.current
+        CompositionLocalProvider(
                     LocalLiquidBottomTabScale provides {
                         lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
                     }
@@ -522,7 +526,7 @@ fun LiquidBottomTabs(
                                             width = glass.edgeWidthDp.dp,
                                             blurRadius = glass.edgeBlurDp.dp,
                                             alpha = glass.edgeAlphaHidden * progress,
-                                            style = HighlightStyle.Default
+                                            style = directionalHighlightStyle(highlightAngle())
                                         )
                                     } else {
                                         null
@@ -573,7 +577,7 @@ fun LiquidBottomTabs(
                                         width = glass.edgeWidthDp.dp,
                                         blurRadius = glass.edgeBlurDp.dp,
                                         alpha = glass.edgeAlphaIndicator * progress,
-                                        style = HighlightStyle.Default
+                                        style = directionalHighlightStyle(highlightAngle())
                                     )
                                 } else {
                                     null

@@ -28,6 +28,8 @@ import com.gfs.iyango.data.repository.SchoolTimetableRefreshHandler
 import com.gfs.iyango.data.seed.DemoSeeder
 import com.gfs.iyango.feature.main.settings.WallpaperBitmapCache
 import com.gfs.iyango.platform.android.AndroidBiometricPromptManager
+import com.gfs.iyango.platform.android.AndroidCampusPrintManager
+import com.gfs.iyango.platform.android.AndroidNfcTagManager
 import com.gfs.iyango.platform.android.AndroidWidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -66,6 +68,8 @@ class IYangoApplication : Application(), Configuration.Provider {
     @Inject lateinit var webDavSync: Lazy<WebDavSyncPort>
     @Inject lateinit var privacyLockSession: Lazy<PrivacyLockSessionPort>
     @Inject lateinit var biometricPromptManager: Lazy<AndroidBiometricPromptManager>
+    @Inject lateinit var campusPrintManager: Lazy<AndroidCampusPrintManager>
+    @Inject lateinit var nfcTagManager: Lazy<AndroidNfcTagManager>
     @Inject lateinit var appSettings: Lazy<AppSettingsPort>
     @Inject lateinit var outdoorWeatherScheduler: Lazy<OutdoorWeatherSchedulerPort>
 
@@ -159,10 +163,14 @@ class IYangoApplication : Application(), Configuration.Provider {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
         override fun onActivityResumed(activity: Activity) {
             biometricPromptManager.get().onActivityResumed(activity)
+            campusPrintManager.get().onActivityResumed(activity)
+            nfcTagManager.get().onActivityResumed(activity)
         }
 
         override fun onActivityPaused(activity: Activity) {
             biometricPromptManager.get().onActivityPaused(activity)
+            campusPrintManager.get().onActivityPaused(activity)
+            nfcTagManager.get().onActivityPaused(activity)
         }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit

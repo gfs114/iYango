@@ -132,6 +132,7 @@ class DefaultSettingsBackup @Inject constructor(
                 dockSurfaceAlphaDark = theme.dockSurfaceAlphaDark,
                 dockGlass = DockGlassDto.fromModel(theme.dockGlass),
                 globalGlass = GlobalGlassDto.fromModel(theme.globalGlass),
+                gyroHighlightEnabled = theme.gyroHighlightEnabled,
                 savedGlassPresets = theme.savedGlassPresets.map { LiquidGlassPresetDto.fromModel(it) },
             ),
             preferences = PreferencesDto(
@@ -774,6 +775,7 @@ internal data class ThemeDto(
     val dockSurfaceAlphaDark: Float = ThemeSettings.DEFAULT_DOCK_SURFACE_ALPHA_DARK,
     val dockGlass: DockGlassDto = DockGlassDto(),
     val globalGlass: GlobalGlassDto = GlobalGlassDto(),
+    val gyroHighlightEnabled: Boolean = true,
     val savedGlassPresets: List<LiquidGlassPresetDto> = emptyList(),
 ) {
     fun toModel(): ThemeSettings = ThemeSettings(
@@ -785,6 +787,7 @@ internal data class ThemeDto(
         dockSurfaceAlphaDark = dockSurfaceAlphaDark.coerceIn(0f, 0.8f),
         dockGlass = dockGlass.toModel(),
         globalGlass = globalGlass.toModel(),
+        gyroHighlightEnabled = gyroHighlightEnabled,
         savedGlassPresets = savedGlassPresets.map { it.toModel() }.distinctBy { it.id }.take(10),
     )
 

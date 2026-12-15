@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gfs.iyango.core.domain.AppSettingsPort
+import com.gfs.iyango.core.domain.CampusPrintPort
 import com.gfs.iyango.core.domain.CourseOccurrence
 import com.gfs.iyango.core.domain.CourseRules
 import com.gfs.iyango.core.domain.EffectiveSchedulePort
@@ -11,6 +12,9 @@ import com.gfs.iyango.core.domain.GalleryExportPort
 import com.gfs.iyango.core.domain.GalleryExportResult
 import com.gfs.iyango.core.domain.IcsExporter
 import com.gfs.iyango.core.domain.ScheduleDataPort
+import com.gfs.iyango.core.domain.SchedulePrintCourse
+import com.gfs.iyango.core.domain.SchedulePrintDocument
+import com.gfs.iyango.core.domain.SchedulePrintSlot
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.model.ScheduleDisplaySettings
 import com.gfs.iyango.core.model.Semester
@@ -47,6 +51,7 @@ class ScheduleExportViewModel @Inject constructor(
     private val effectiveSchedule: EffectiveSchedulePort,
     private val appSettings: AppSettingsPort,
     private val galleryExport: GalleryExportPort,
+    private val campusPrint: CampusPrintPort,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -185,6 +190,64 @@ class ScheduleExportViewModel @Inject constructor(
             }.getOrNull()
         } ?: return GalleryExportResult.Failed("图片编码失败")
         return galleryExport.saveToGallery(bytes, baseFileName(_state.value))
+    }
+
+    /** 调起 Android 原生系统打印（A4 横向矢量 PDF，支持实体打印与另存为 PDF）。 */
+    fun printSchedule(): Boolean {
+        val snapshot = _state.value
+        if (!snapshot.canPrint) return false
+        val dayCount = if (snapshot.display.showWeekends || snapshot.occurrences.any { it.course.dayOfWeek >= 6 }) {
+            7
+        } else {
+            5
+        }
+        val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+        val weekStartDate = snapshot.weekStart
+        val dayHeaders = (1..dayCount).map { dow ->
+            val name = dayNames[dow - 1]
+            val dateText = weekStartDate?.plusDays((dow - 1).toLong())
+                ?.let { "${it.monthValue}/${it.dayOfMonth}" }
+            dow to if (dateText != null) "$name $dateText" else name
+        }
+        val subtitle = buildList {
+            snapshot.semester?.name?.takeIf { it.isNotBlank() }?.let(::add)
+            if (snapshot.week > 0) add("第 ${snapshot.week} 周")
+            weekStartDate?.let { start ->
+                val end = start.plusDays(6)
+                add("${PRINT_DATE_FORMAT.format(start)} ~ ${PRINT_DATE_FORMAT.format(end)}")
+            }
+        }.joinToString("  ")
+
+        val document = SchedulePrintDocument(
+            jobName = baseFileName(snapshot),
+            timetableName = snapshot.selectedTimetableName.ifBlank { "周课表" },
+            subtitle = subtitle,
+            dayHeaders = dayHeaders,
+            slots = snapshot.timeSlots
+                .filter { !it.hidden && it.section >= 1 }
+                .sortedBy { it.section }
+                .map { SchedulePrintSlot(it.section, it.startTime, it.endTime) },
+            courses = snapshot.occurrences
+                .filter { it.course.dayOfWeek in 1..dayCount && it.course.startSection >= 1 }
+                .map { occ ->
+                    SchedulePrintCourse(
+                        dayOfWeek = occ.course.dayOfWeek,
+                        startSection = occ.course.startSection,
+                        endSection = occ.course.endSection.coerceAtLeast(occ.course.startSection),
+                        name = occ.course.name,
+                        classroom = occ.course.classroom,
+                        teacher = occ.course.teacher,
+                        colorHex = occ.course.color,
+                    )
+                },
+            showClassroom = snapshot.showClassroom,
+            showTeacher = snapshot.showTeacher,
+        )
+        val started = campusPrint.printSchedule(document)
+        if (!started) {
+            _state.update { it.copy(error = "当前无法拉起系统打印") }
+        }
+        return started
     }
 
     /**
@@ -349,6 +412,7 @@ class ScheduleExportViewModel @Inject constructor(
 
     private companion object {
         val FILE_STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
+        val PRINT_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     }
 }
 
@@ -388,5 +452,6 @@ data class ScheduleExportUiState(
     val weekStart: LocalDate? get() = semester?.let { weekStart(it, week) }
     val hasTimetable: Boolean get() = timetables.isNotEmpty()
     val canSaveImage: Boolean get() = previewBitmap != null && !rendering
+    val canPrint: Boolean get() = hasTimetable && !loading && !rendering
     val canExportIcs: Boolean get() = occurrences.isNotEmpty() && !busyIcs
 }

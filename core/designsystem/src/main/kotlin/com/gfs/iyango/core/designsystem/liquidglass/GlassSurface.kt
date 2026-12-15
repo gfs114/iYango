@@ -199,18 +199,7 @@ fun GlassSurface(
         allowRefraction &&
         (shape is RoundedRectangularShape || shape is CornerBasedShape)
     val hasEdge = spec.edgeAlpha > 0.004f && spec.edgeWidthDp > 0.01f
-    val highlightSpec = remember(spec.edgeWidthDp, spec.edgeBlurDp, spec.edgeAlpha, hasEdge) {
-        if (hasEdge) {
-            Highlight(
-                width = spec.edgeWidthDp.dp,
-                blurRadius = spec.edgeBlurDp.dp,
-                alpha = spec.edgeAlpha,
-                style = HighlightStyle.Default,
-            )
-        } else {
-            null
-        }
-    }
+    val highlightAngle = LocalGlassHighlightAngle.current
     val shapeProvider = remember(shape) { { shape } }
     val effectsBlock = remember(
         spec.blurDp,
@@ -232,7 +221,20 @@ fun GlassSurface(
         }
         block
     }
-    val highlightProvider = remember(highlightSpec) { { highlightSpec } }
+    val highlightProvider = remember(spec.edgeWidthDp, spec.edgeBlurDp, spec.edgeAlpha, hasEdge, highlightAngle) {
+        {
+            if (hasEdge) {
+                Highlight(
+                    width = spec.edgeWidthDp.dp,
+                    blurRadius = spec.edgeBlurDp.dp,
+                    alpha = spec.edgeAlpha,
+                    style = directionalHighlightStyle(highlightAngle()),
+                )
+            } else {
+                null
+            }
+        }
+    }
     val shadowProvider = remember(includeShadow, tint.alpha, hasEdge, spec.blurDp) {
         val showShadow = includeShadow &&
             (tint.alpha > 0.004f || hasEdge || spec.blurDp > 0.01f)

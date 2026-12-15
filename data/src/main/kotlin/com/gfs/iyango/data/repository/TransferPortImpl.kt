@@ -80,6 +80,7 @@ class DataStoreThemeSettings internal constructor(
         val DOCK_GLASS_LEGACY_TIER0_LIGHT = floatPreferencesKey("dock_glass_legacy_tier0_alpha_light")
         val DOCK_GLASS_LEGACY_TIER0_DARK = floatPreferencesKey("dock_glass_legacy_tier0_alpha_dark")
         val GLOBAL_GLASS_JSON = stringPreferencesKey("global_glass_json")
+        val GYRO_HIGHLIGHT_ENABLED = booleanPreferencesKey("glass_gyro_highlight_enabled")
         val SAVED_GLASS_PRESETS_JSON = stringPreferencesKey("saved_glass_presets_json")
     }
 
@@ -141,6 +142,7 @@ class DataStoreThemeSettings internal constructor(
                 legacyTier0AlphaDark = prefs[Keys.DOCK_GLASS_LEGACY_TIER0_DARK] ?: defaults.legacyTier0AlphaDark,
             ).sanitized(),
             globalGlass = parsedGlobalGlass,
+            gyroHighlightEnabled = prefs[Keys.GYRO_HIGHLIGHT_ENABLED] ?: true,
             savedGlassPresets = parsedPresets,
         )
     }
@@ -189,6 +191,7 @@ class DataStoreThemeSettings internal constructor(
             prefs[Keys.DOCK_GLASS_LEGACY_TIER0_LIGHT] = glass.legacyTier0AlphaLight
             prefs[Keys.DOCK_GLASS_LEGACY_TIER0_DARK] = glass.legacyTier0AlphaDark
             prefs[Keys.GLOBAL_GLASS_JSON] = encodedGlobal
+            prefs[Keys.GYRO_HIGHLIGHT_ENABLED] = settings.gyroHighlightEnabled
             prefs[Keys.SAVED_GLASS_PRESETS_JSON] = encodedPresets
         }
     }

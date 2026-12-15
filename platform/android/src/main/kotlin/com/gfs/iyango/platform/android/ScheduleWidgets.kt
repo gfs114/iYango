@@ -1000,5 +1000,6 @@ class AndroidWidgetUpdater @Inject constructor(
         observedDay.value = LocalDate.now()
         WidgetRefreshAlarm.refreshAll(context)
         NextClassTileService.requestListeningState(context)
+        WidgetPreviewPublisher.publishAll(context)
     }
 }

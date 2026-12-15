@@ -129,6 +129,7 @@ fun LiquidToggle(
     SideEffect {
         dragAnim.updateMotionPolicy(motionEnabled)
     }
+    val highlightAngle = LocalGlassHighlightAngle.current
 
     LaunchedEffect(checked) {
         val target = if (checked) 1f else 0f
@@ -253,7 +254,7 @@ fun LiquidToggle(
                                         width = spec.edgeWidthDp.dp,
                                         blurRadius = spec.edgeBlurDp.dp,
                                         alpha = lerp(spec.edgeAlpha, (spec.edgeAlpha * 1.8f).coerceAtMost(0.85f), progress),
-                                        style = HighlightStyle.Default,
+                                        style = directionalHighlightStyle(highlightAngle()),
                                     )
                                 } else {
                                     null

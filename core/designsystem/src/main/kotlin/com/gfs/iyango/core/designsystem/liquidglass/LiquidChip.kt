@@ -145,18 +145,7 @@ fun LiquidFilterChip(
     val neutralTint = (if (isLight) GlassTokens.tintLight else GlassTokens.tintDark)
         .copy(alpha = if (isLight) spec.tintAlphaLight else spec.tintAlphaDark)
     val hasEdge = spec.edgeAlpha > 0.004f && spec.edgeWidthDp > 0.01f
-    val highlightSpec = remember(hasEdge, spec.edgeWidthDp, spec.edgeBlurDp, spec.edgeAlpha) {
-        if (hasEdge) {
-            Highlight(
-                width = spec.edgeWidthDp.dp,
-                blurRadius = spec.edgeBlurDp.dp,
-                alpha = spec.edgeAlpha,
-                style = HighlightStyle.Default,
-            )
-        } else {
-            null
-        }
-    }
+    val highlightAngle = LocalGlassHighlightAngle.current
 
     Box(
         modifier = baseMod
@@ -176,7 +165,18 @@ fun LiquidFilterChip(
                         )
                     }
                 },
-                highlight = { highlightSpec },
+                highlight = {
+                    if (hasEdge) {
+                        Highlight(
+                            width = spec.edgeWidthDp.dp,
+                            blurRadius = spec.edgeBlurDp.dp,
+                            alpha = spec.edgeAlpha,
+                            style = directionalHighlightStyle(highlightAngle()),
+                        )
+                    } else {
+                        null
+                    }
+                },
                 layerBlock = if (enabled) pressLayerBlock else null,
                 onDrawSurface = {
                     if (selected) {

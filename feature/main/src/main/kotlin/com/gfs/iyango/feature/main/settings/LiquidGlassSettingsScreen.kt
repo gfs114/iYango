@@ -87,7 +87,9 @@ import com.gfs.iyango.core.designsystem.liquidglass.LiquidSlider
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHasWallpaper
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHighlightAngle
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassPalette
+import com.gfs.iyango.core.designsystem.liquidglass.rememberGlassHighlightAngleProvider
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.domain.DockGlassSettings
 import com.gfs.iyango.core.domain.GlassLayerSettings
@@ -651,6 +653,13 @@ fun LiquidGlassSettingsScreen(
                         },
                     )
 
+                    GyroHighlightToggleCard(
+                        enabled = draft.gyroHighlightEnabled,
+                        onEnabledChange = { next ->
+                            commit(draft.copy(gyroHighlightEnabled = next))
+                        },
+                    )
+
                     CategorySelectorCard(
                         selected = selectedCategory,
                         onSelect = { selectedCategory = it },
@@ -906,10 +915,14 @@ private fun CategoryLivePreview(
             }
         }
 
+        val previewHighlightAngle = rememberGlassHighlightAngleProvider(
+            enabled = settings.gyroHighlightEnabled,
+        )
         CompositionLocalProvider(
             LocalGlassBackdrop provides previewBackdrop,
             LocalGlassHasWallpaper provides true,
             LocalGlassPalette provides palette,
+            LocalGlassHighlightAngle provides previewHighlightAngle,
         ) {
             when (category) {
                 LiquidGlassCategory.NAVIGATION -> {
@@ -1041,6 +1054,46 @@ private fun CategoryLivePreview(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GyroHighlightToggleCard(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    GlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        material = GlassMaterial.CONTENT,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "陀螺仪定向高光",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "随设备倾斜实时转动液态玻璃边缘高光，退后台自动停用传感器",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LiquidToggle(
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+            )
         }
     }
 }

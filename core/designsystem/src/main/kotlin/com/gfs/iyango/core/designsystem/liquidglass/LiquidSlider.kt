@@ -202,6 +202,7 @@ fun LiquidSlider(
     SideEffect {
         dragAnim.updateMotionPolicy(motionEnabled)
     }
+    val highlightAngle = LocalGlassHighlightAngle.current
 
     LaunchedEffect(externalFraction) {
         if (dragging <= 0f && abs(dragAnim.targetValue - externalFraction) > 0.001f) {
@@ -329,7 +330,7 @@ fun LiquidSlider(
                                     width = spec.edgeWidthDp.dp,
                                     blurRadius = spec.edgeBlurDp.dp,
                                     alpha = lerp(spec.edgeAlpha, (spec.edgeAlpha * 2f).coerceAtMost(0.9f), progress),
-                                    style = HighlightStyle.Default,
+                                    style = directionalHighlightStyle(highlightAngle()),
                                 )
                             } else {
                                 null

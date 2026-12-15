@@ -26,7 +26,9 @@ import com.gfs.iyango.core.designsystem.component.GlassTopBar
 import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
 import com.gfs.iyango.core.designsystem.component.LocalGlassPageBackground
 import com.gfs.iyango.core.designsystem.liquidglass.GlassBackdropHost
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHighlightAngle
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassPalette
+import com.gfs.iyango.core.designsystem.liquidglass.rememberGlassHighlightAngleProvider
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.feature.main.about.AboutScreen
@@ -53,15 +55,19 @@ import com.gfs.iyango.feature.main.privacy.BiometricLockGate
 import com.gfs.iyango.feature.main.privacy.PrivacyScreen
 import com.gfs.iyango.feature.main.privacy.SecureWindowEffect
 import com.gfs.iyango.core.domain.PrivacyLockScope
+import com.gfs.iyango.core.domain.QuickTileKind
 import com.gfs.iyango.feature.main.schedule.CourseRawScreen
 import com.gfs.iyango.feature.main.school.SchoolAccountScreen
 import com.gfs.iyango.feature.main.school.SchoolTimetableSyncScreen
 import com.gfs.iyango.feature.main.search.GlobalSearchScreen
 import com.gfs.iyango.feature.main.semester.SemesterManageScreen
+import com.gfs.iyango.feature.main.settings.AppIconScreen
 import com.gfs.iyango.feature.main.settings.DisplaySettingsScreen
 import com.gfs.iyango.feature.main.settings.FontAppearanceScreen
 import com.gfs.iyango.feature.main.settings.LiquidGlassCategory
 import com.gfs.iyango.feature.main.settings.LiquidGlassSettingsScreen
+import com.gfs.iyango.feature.main.settings.NfcTagScreen
+import com.gfs.iyango.feature.main.settings.QuickTileShowcaseScreen
 import com.gfs.iyango.feature.main.settings.ReminderCalendarScreen
 import com.gfs.iyango.feature.main.settings.SettingsBackupScreen
 import com.gfs.iyango.feature.main.settings.SystemEntriesScreen
@@ -121,6 +127,9 @@ fun IYangoSecondaryPage(
     }
 
     val glassPalette = remember(themeSettings.globalGlass) { themeSettings.globalGlass.toGlassPalette() }
+    val glassHighlightAngle = rememberGlassHighlightAngleProvider(
+        enabled = themeSettings.gyroHighlightEnabled && wallpaperUi.motionEnabled,
+    )
 
     CompositionLocalProvider(
         LocalMotionEnabled provides wallpaperUi.motionEnabled,
@@ -128,6 +137,7 @@ fun IYangoSecondaryPage(
         LocalContentColor provides colorScheme.onSurface,
         LocalGlassPageBackground provides wallpaperPageBackground,
         LocalGlassPalette provides glassPalette,
+        LocalGlassHighlightAngle provides glassHighlightAngle,
     ) {
         // 关闭预测性返回时由 Priority=0 BackHandler 消费返回键以屏蔽系统预测缩放预览。
         BackHandler(
@@ -322,7 +332,27 @@ private fun SecondaryRouteContent(
                 )
                 route.id == "reminder" -> ReminderCalendarScreen(onBack = onBack)
                 route.id == "privacy" -> PrivacyScreen(onBack = onBack)
-                route.id == "systementries" -> SystemEntriesScreen(onBack = onBack)
+                route.id == "systementries" -> SystemEntriesScreen(
+                    onBack = onBack,
+                    onOpenTileDemo = { kind ->
+                        val target = when (kind) {
+                            QuickTileKind.NEXT_CLASS -> "systementries/tile/next_class"
+                            QuickTileKind.AI_ASSISTANT -> "systementries/tile/ai_assistant"
+                        }
+                        openRoute(target)
+                    },
+                    onOpenNfcTag = { openRoute("nfctag") },
+                )
+                route.id == "systementries/tile/next_class" -> QuickTileShowcaseScreen(
+                    kind = QuickTileKind.NEXT_CLASS,
+                    onBack = onBack,
+                )
+                route.id == "systementries/tile/ai_assistant" -> QuickTileShowcaseScreen(
+                    kind = QuickTileKind.AI_ASSISTANT,
+                    onBack = onBack,
+                )
+                route.id == "appicon" -> AppIconScreen(onBack = onBack)
+                route.id == "nfctag" -> NfcTagScreen(onBack = onBack)
                 route.id == "globalsearch" -> GlobalSearchScreen(
                     onBack = onBack,
                     onOpenRoute = openRoute,

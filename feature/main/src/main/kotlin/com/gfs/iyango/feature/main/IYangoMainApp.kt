@@ -70,7 +70,9 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassBackdropHost
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHighlightAngle
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassPalette
+import com.gfs.iyango.core.designsystem.liquidglass.rememberGlassHighlightAngleProvider
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
@@ -375,6 +377,9 @@ fun IYangoMainApp(
     }
 
     val glassPalette = remember(themeSettings.globalGlass) { themeSettings.globalGlass.toGlassPalette() }
+    val glassHighlightAngle = rememberGlassHighlightAngleProvider(
+        enabled = themeSettings.gyroHighlightEnabled && motionEnabled,
+    )
 
     // L0 背景基底 + L1 页面内容层（统一规范 §4.1）：玻璃表面（卡片/侧栏）只采样 L0，
     // 导航（Dock）采样 L0+L1；页面内容不录入 L0，杜绝自采样闭环。
@@ -390,6 +395,7 @@ fun IYangoMainApp(
         LocalContentColor provides colorScheme.onSurface,
         LocalGlassPageBackground provides wallpaperPageBackground,
         LocalGlassPalette provides glassPalette,
+        LocalGlassHighlightAngle provides glassHighlightAngle,
         com.gfs.iyango.feature.main.liquidglass.LocalDockAutoHide provides dockAutoHide,
     ) {
         val activity = LocalActivity.current

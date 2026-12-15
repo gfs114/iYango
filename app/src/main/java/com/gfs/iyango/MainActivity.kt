@@ -3,6 +3,8 @@ package com.gfs.iyango
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.nfc.NdefMessage
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -23,6 +25,7 @@ import com.gfs.iyango.core.domain.AiImagePayload
 import com.gfs.iyango.core.domain.AppAppearanceSnapshot
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
+import com.gfs.iyango.core.domain.NfcTagPayloads
 import com.gfs.iyango.core.domain.ProcessTextDestination
 import com.gfs.iyango.core.domain.ProcessTextDispatch
 import com.gfs.iyango.core.domain.ScheduleShareCodec
@@ -189,6 +192,20 @@ class MainActivity : FragmentActivity() {
             pendingRoute.value = "importexport"
             return
         }
+        val nfcScheduleToken = extractNfcScheduleToken(intent)
+        if (nfcScheduleToken != null) {
+            intent?.action = null
+            intent?.removeExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
+            ExternalScheduleImportBus.offer(
+                ExternalScheduleImportPayload(
+                    fileName = "nfc_schedule.txt",
+                    bytes = ByteArray(0),
+                    rawSharedText = nfcScheduleToken,
+                ),
+            )
+            pendingRoute.value = "importexport"
+            return
+        }
         val parsed = consumeExternalIntent(intent) ?: return
         parsed.courseId?.let { pendingCourseId.value = it }
         parsed.route?.let { pendingRoute.value = it }
@@ -334,6 +351,30 @@ class MainActivity : FragmentActivity() {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "application/json",
         )
+
+        /** 从 NFC NDEF Intent 提取课表分享口令（仅接受 `application/vnd.iyango.schedule` MIME）。 */
+        internal fun extractNfcScheduleToken(intent: Intent?): String? {
+            if (intent?.action != NfcAdapter.ACTION_NDEF_DISCOVERED) return null
+            val rawMessages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, NdefMessage::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
+            } ?: return null
+            val expectedMime = NfcTagPayloads.SCHEDULE_MIME_TYPE.toByteArray(Charsets.US_ASCII)
+            for (raw in rawMessages) {
+                val msg = raw as? NdefMessage ?: continue
+                for (record in msg.records) {
+                    if (record.type.contentEquals(expectedMime)) {
+                        val token = record.payload.toString(Charsets.UTF_8).trim()
+                        if (token.isNotEmpty() && ScheduleShareCodec.containsPotentialToken(token)) {
+                            return token
+                        }
+                    }
+                }
+            }
+            return null
+        }
 
         /** 解析并消费外部入口 Intent；白名单外 URI/Extra 均丢弃，并在消费后清除防止旋转重放。 */
         internal fun consumeExternalIntent(intent: Intent?): ParsedExternalTarget? {

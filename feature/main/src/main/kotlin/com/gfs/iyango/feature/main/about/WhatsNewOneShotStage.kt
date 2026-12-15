@@ -1675,8 +1675,14 @@ internal fun WhatsNewAppIcon(modifier: Modifier = Modifier) {
     val bitmap = remember(context, pixels) {
         runCatching {
             val info = context.applicationInfo
+            val launchDrawable = runCatching {
+                val component = context.packageManager
+                    .getLaunchIntentForPackage(context.packageName)
+                    ?.component
+                if (component != null) context.packageManager.getActivityIcon(component) else null
+            }.getOrNull()
             @Suppress("LocalContextGetResourceValueCall")
-            val drawable = if (info.icon != 0) context.getDrawable(info.icon) else null
+            val drawable = launchDrawable ?: if (info.icon != 0) context.getDrawable(info.icon) else null
             val foreground = (drawable as? AdaptiveIconDrawable)?.foreground
             (foreground ?: drawable)?.toBitmap(pixels, pixels)?.asImageBitmap()
         }.getOrNull()

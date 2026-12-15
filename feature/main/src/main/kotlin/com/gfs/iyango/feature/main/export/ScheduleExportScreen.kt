@@ -236,6 +236,7 @@ fun ScheduleExportScreen(
                 ExportActionCard(
                     state = state,
                     onSaveImage = viewModel::requestSaveImage,
+                    onPrintSchedule = { viewModel.printSchedule() },
                     onExportIcs = viewModel::requestExportIcs,
                 )
             }
@@ -406,6 +407,7 @@ private fun PreviewCard(state: ScheduleExportUiState) {
 private fun ExportActionCard(
     state: ScheduleExportUiState,
     onSaveImage: () -> Unit,
+    onPrintSchedule: () -> Unit,
     onExportIcs: () -> Unit,
 ) {
     SectionCard(title = "导出") {
@@ -415,6 +417,11 @@ private fun ExportActionCard(
                 enabled = state.canSaveImage,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { Text("保存图片（PNG）") }
+            LiquidOutlinedButton(
+                onClick = onPrintSchedule,
+                enabled = state.canPrint,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("打印课表") }
             LiquidOutlinedButton(
                 onClick = onExportIcs,
                 enabled = state.canExportIcs,

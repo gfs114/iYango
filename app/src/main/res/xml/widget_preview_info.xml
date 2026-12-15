@@ -14,4 +14,4 @@
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"
     android:widgetFeatures="reconfigurable"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard" />
