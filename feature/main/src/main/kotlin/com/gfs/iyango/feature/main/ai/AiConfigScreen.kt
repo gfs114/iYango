@@ -1645,11 +1645,6 @@ private fun AiProviderDetailPage(
                                 onDataSharingChange(dataSharing.copy(shareClassroom = it))
                             },
                         )
-                        Text(
-                            text = "仅发送开启项对应的查询结果，图片与文档随对话提交",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
 

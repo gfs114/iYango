@@ -78,26 +78,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val V19_SHOWCASE_SCENES = listOf(
-    ShowcaseSceneMeta(
-        title = "一键固定小组件与磁贴",
-        detail = "应用内直接添加 7 套桌面组件与控制中心磁贴",
-    ),
-    ShowcaseSceneMeta(
-        title = "划词直达 AI 与图片直贴",
-        detail = "跨应用选词直达草稿，输入框直接粘贴截图",
-    ),
-    ShowcaseSceneMeta(
-        title = "原生隐私锁与防窥",
-        detail = "系统生物识别锁与防截屏保护成绩和密钥",
-    ),
-    ShowcaseSceneMeta(
-        title = "后台可靠调度与安全闸门",
-        detail = "WorkManager 查分、会话式更新与可试玩隐私开关",
-    ),
-    ShowcaseSceneMeta(
-        title = "全局搜索、简报与天气",
-        detail = "端内秒搜全量数据，户外课天气预警与今日简报",
-    ),
+    ShowcaseSceneMeta(title = "一键固定小组件与磁贴"),
+    ShowcaseSceneMeta(title = "划词直达 AI 与图片直贴"),
+    ShowcaseSceneMeta(title = "原生隐私锁与防窥"),
+    ShowcaseSceneMeta(title = "后台可靠调度与安全闸门"),
+    ShowcaseSceneMeta(title = "全局搜索、简报与天气"),
 )
 
 /**
@@ -217,8 +202,8 @@ internal fun WhatsNewOneShotV19Stage(
         demoAssistantGrades = true
         cursorAlpha.snapTo(0f)
         delay(260)
-        val row0Y = yAtDp(104f)
-        val row1Y = yAtDp(172f)
+        val row0Y = yAtDp(72f)
+        val row1Y = yAtDp(134f)
         cursorX.snapTo(0.68f)
         cursorY.snapTo((row0Y + 0.08f).coerceAtMost(0.42f))
         cursorAlpha.animateTo(1f, tween(200))
@@ -395,15 +380,6 @@ internal fun WhatsNewOneShotV19Stage(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = sceneMeta.detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -715,19 +691,13 @@ private fun V19Scene0SystemEntries(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "下一节课",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
                             text = "高等数学",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = "教3-201",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = colorScheme.onSurfaceVariant,
                         )
                     }
@@ -827,16 +797,10 @@ private fun V19Scene1ProcessTextAndPaste(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "班级通知",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                    )
-                    Text(
                         text = "周四第 3-4 节高数调至教三 302",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(accent.copy(alpha = 0.16f))
@@ -865,7 +829,7 @@ private fun V19Scene1ProcessTextAndPaste(
                     )
                     Text(
                         text = "交给 iYango AI",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (sentToAi) colorScheme.onPrimary else colorScheme.onSurface,
                     )
@@ -884,12 +848,6 @@ private fun V19Scene1ProcessTextAndPaste(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "AI 输入草稿",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold,
-                )
                 if (imagePasted) {
                     Row(
                         modifier = Modifier
@@ -902,16 +860,18 @@ private fun V19Scene1ProcessTextAndPaste(
                         Icon(Icons.Filled.Star, null, tint = accent, modifier = Modifier.size(14.dp))
                         Text(
                             text = "已粘贴截图附件",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = accent,
                         )
                     }
                 }
-                Text(
-                    text = if (sentToAi) "周四第 3-4 节高数调至教三 302" else "等待选词或粘贴图片",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurface,
-                )
+                if (sentToAi) {
+                    Text(
+                        text = "周四第 3-4 节高数调至教三 302",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurface,
+                    )
+                }
             }
         }
     }
@@ -954,11 +914,6 @@ private fun V19Scene2BiometricAndSecure(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        text = "FLAG_SECURE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                    )
                 }
                 Column(
                     modifier = Modifier.graphicsLayer { alpha = contentAlpha },
@@ -966,13 +921,15 @@ private fun V19Scene2BiometricAndSecure(
                 ) {
                     Text(
                         text = if (unlocked) "数据结构  94" else "已由系统隐私锁保护",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(
-                        text = if (unlocked) "操作系统  91" else "退后台 30 秒自动重锁",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                    )
+                    if (unlocked) {
+                        Text(
+                            text = "操作系统  91",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -992,12 +949,14 @@ private fun V19Scene2BiometricAndSecure(
             )
         }
 
-        Text(
-            text = if (unlocked) "系统验证通过" else "指纹或系统锁屏验证",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (unlocked) accent else colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-        )
+        if (unlocked) {
+            Text(
+                text = "系统验证通过",
+                style = MaterialTheme.typography.labelMedium,
+                color = accent,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -1013,29 +972,20 @@ private fun V19Scene3PrivacyControls(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = "点击开关直接试玩",
-            style = MaterialTheme.typography.labelSmall,
-            color = accent,
-            fontWeight = FontWeight.SemiBold,
-        )
         V19DemoToggleCard(
             title = "成绩生物识别锁",
-            subtitle = "开启后自动暂停助手读分",
             checked = gradesLock,
             enabled = true,
             onCheckedChange = {},
         )
         V19DemoToggleCard(
             title = "敏感页防截屏",
-            subtitle = "系统窗口级防窥",
             checked = preventShot,
             enabled = true,
             onCheckedChange = {},
         )
         V19DemoToggleCard(
             title = "系统助手读成绩",
-            subtitle = if (gradesLock) "已受成绩锁暂停" else "仅读本地缓存",
             checked = assistantGrades && !gradesLock,
             enabled = !gradesLock,
             onCheckedChange = {},
@@ -1056,8 +1006,6 @@ private fun V19Scene3InteractiveOverlay(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 顶部透明占位与底层提示对齐
-        Spacer(Modifier.height(16.dp))
         V19InteractiveToggleHitRow(
             checked = gradesLock,
             enabled = true,
@@ -1079,7 +1027,6 @@ private fun V19Scene3InteractiveOverlay(
 @Composable
 private fun V19DemoToggleCard(
     title: String,
-    subtitle: String,
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -1088,30 +1035,24 @@ private fun V19DemoToggleCard(
     GlassSurface(
         shape = RoundedCornerShape(14.dp),
         material = GlassMaterial.CONTENT,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (enabled) colorScheme.onSurface else colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
             LiquidToggle(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
@@ -1130,7 +1071,7 @@ private fun V19InteractiveToggleHitRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .height(52.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.End,
@@ -1177,7 +1118,7 @@ private fun V19Scene4SearchBriefingWeather(
                 )
                 Text(
                     text = "体育 / 实验 DDL",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
@@ -1200,7 +1141,7 @@ private fun V19Scene4SearchBriefingWeather(
                 ) {
                     Text(
                         text = "大学体育（室外）",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Box(
@@ -1211,7 +1152,7 @@ private fun V19Scene4SearchBriefingWeather(
                     ) {
                         Text(
                             text = "中雨 18°C",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFDC2626),
                         )
@@ -1219,7 +1160,7 @@ private fun V19Scene4SearchBriefingWeather(
                 }
                 Text(
                     text = "操作系统实验报告 明日截止",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = colorScheme.onSurfaceVariant,
                 )
             }
@@ -1235,20 +1176,18 @@ private fun V19Scene4SearchBriefingWeather(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (briefingExpanded) "今日简报已生成" else "点按生成今日简报",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = if (briefingExpanded) "今日简报已生成" else "今日简报",
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = accent,
                 )
-                Text(
-                    text = if (briefingExpanded) {
-                        "共 4 节课  早八 1 天  户外降雨预警  临近 DDL 2 项"
-                    } else {
-                        "汇总课程、跨楼、天气与临近考试作业"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                )
+                if (briefingExpanded) {
+                    Text(
+                        text = "共 4 节课\n户外降雨预警\n临近 DDL 2 项",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

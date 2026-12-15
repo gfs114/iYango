@@ -37,7 +37,6 @@ import com.gfs.iyango.core.designsystem.component.SectionHeader
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
-import com.gfs.iyango.core.domain.BiometricAvailability
 
 @Composable
 fun PrivacyScreen(
@@ -87,14 +86,8 @@ fun PrivacyScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    val lockUnavailableReason = when (state.biometricAvailability) {
-                        BiometricAvailability.AVAILABLE -> null
-                        BiometricAvailability.NOT_ENROLLED -> "需先设置系统锁屏或指纹"
-                        BiometricAvailability.UNAVAILABLE -> "当前设备不支持"
-                    }
                     PrivacySwitchRow(
                         title = "锁定成绩与学分进度",
-                        secondary = lockUnavailableReason ?: "退后台 30 秒后重新验证",
                         checked = state.biometricLockGrades,
                         enabled = !state.busy && (state.canUseBiometric || state.biometricLockGrades),
                         showDivider = true,
@@ -102,7 +95,6 @@ fun PrivacyScreen(
                     )
                     PrivacySwitchRow(
                         title = "锁定账号与密钥设置",
-                        secondary = lockUnavailableReason ?: "教务账号\nAI 接口\nWebDAV",
                         checked = state.biometricLockCredentials,
                         enabled = !state.busy && (state.canUseBiometric || state.biometricLockCredentials),
                         showDivider = false,
@@ -119,7 +111,6 @@ fun PrivacyScreen(
             ) {
                 PrivacySwitchRow(
                     title = "敏感页防截屏与多任务隐藏",
-                    secondary = "仅在成绩与凭据页生效",
                     checked = state.preventSensitiveScreenshots,
                     enabled = !state.busy,
                     showDivider = false,
@@ -137,7 +128,6 @@ fun PrivacyScreen(
                     val blockedByLock = state.biometricLockGrades
                     PrivacySwitchRow(
                         title = "允许读取本地已缓存成绩",
-                        secondary = if (blockedByLock) "已开启成绩隐私锁，当前暂停提供" else "关闭后仅提供课表与空教室查询",
                         checked = state.allowAppFunctionsGrades && !blockedByLock,
                         enabled = !state.busy && !blockedByLock,
                         showDivider = false,
@@ -154,7 +144,6 @@ fun PrivacyScreen(
 @Composable
 private fun PrivacySwitchRow(
     title: String,
-    secondary: String?,
     checked: Boolean,
     enabled: Boolean,
     showDivider: Boolean,
@@ -168,28 +157,17 @@ private fun PrivacySwitchRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (enabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                if (!secondary.isNullOrBlank()) {
-                    Text(
-                        text = secondary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            )
             LiquidToggle(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

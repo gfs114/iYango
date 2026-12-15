@@ -245,7 +245,7 @@ private fun RawCodeBox(text: String) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (text.length > DISPLAY_PREVIEW_LIMIT) {
             Text(
-                text = "原文共 ${text.length} 字符，当前展示前 $DISPLAY_PREVIEW_LIMIT 字符（点右上角「复制」可复制完整内容）",
+                text = "原文共 ${text.length} 字符，当前展示前 $DISPLAY_PREVIEW_LIMIT 字符",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.tertiary,
             )

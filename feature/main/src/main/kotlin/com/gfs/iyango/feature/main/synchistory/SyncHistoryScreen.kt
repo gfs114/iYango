@@ -154,7 +154,6 @@ fun SyncHistoryScreen(
             !state.hasAccount -> EmptyState(
                 icon = Icons.Filled.Refresh,
                 title = "还没有绑定教务账号",
-                hint = "登录教务账号并完成同步后，这里会记录课程变化。",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
@@ -163,7 +162,6 @@ fun SyncHistoryScreen(
             state.batches.isEmpty() -> EmptyState(
                 icon = Icons.Filled.Refresh,
                 title = "还没有同步记录",
-                hint = "完成一次教务同步后，这里会显示新增、移除与字段变化。",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
@@ -185,14 +183,6 @@ fun SyncHistoryScreen(
                         batch = batch,
                         timetableName = state.timetableNames[batch.timetableId],
                         onClick = { viewModel.openBatch(batch) },
-                    )
-                }
-                item {
-                    Text(
-                        "记录按账号保存，最多保留最近 50 次同步；清除记录不会影响课表数据与下次比较基线。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
                     )
                 }
             }
@@ -385,12 +375,6 @@ private fun SyncBatchSheet(
                 changes.forEach { change ->
                     ChangeRow(change)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "仅比较上一次完整学校快照与本次完整数据；本机手动调课不计入学校变化。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

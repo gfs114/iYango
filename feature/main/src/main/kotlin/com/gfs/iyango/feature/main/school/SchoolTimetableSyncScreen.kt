@@ -240,12 +240,6 @@ fun SchoolTimetableSyncScreen(
                             Text("确认写入课表（已选 ${selectedKeys.size}/${ready.courses.size}）")
                         }
                     }
-                    Text(
-                        "写入后本学期课表将成为当前课表；本机新增课程与单次调整不会被覆盖，" +
-                            "无法匹配但被调整引用的学校安排会保留并停用。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
 
                 summary?.let { done ->

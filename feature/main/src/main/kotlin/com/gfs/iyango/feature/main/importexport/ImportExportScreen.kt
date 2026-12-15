@@ -699,13 +699,6 @@ internal fun ImportPreviewArea(
                 }
             }
         }
-        if (mode == ImportWriteMode.APPEND && targetInfo?.semesterName != null && preview.semesterName != null) {
-            Text(
-                "追加不会覆盖目标已有学期（将保留「${targetInfo.semesterName}」）",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         if (mode == ImportWriteMode.APPEND && applyTimeSlots &&
             (targetInfo?.timeSlotCount ?: 0) > 0 && preview.timeSlotCount > 0
         ) {

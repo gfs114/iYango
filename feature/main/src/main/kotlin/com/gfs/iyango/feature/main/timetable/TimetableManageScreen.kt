@@ -125,13 +125,6 @@ fun TimetableManageScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(
-                    text = "可创建多套课表并随时切换；切换后首页/课表页即时生效。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item {
                 LiquidButton(
                     onClick = onOpenSync,
                     enabled = !busy,
@@ -459,14 +452,11 @@ private fun TimetableRulesSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("启用分层自动切换", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "按星期与轮换相位自动选用同组课表",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        "启用分层自动切换",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
                     LiquidToggle(checked = autoEnabled, onCheckedChange = { autoEnabled = it })
                 }
                 Text(
@@ -517,11 +507,6 @@ private fun TimetableRulesSheet(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Text(
-                    text = "相位 1 表示每 $lengthValue 周中的第 1 周生效；0 表示每周都生效。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,

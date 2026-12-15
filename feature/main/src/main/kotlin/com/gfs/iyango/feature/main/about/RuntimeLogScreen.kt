@@ -272,11 +272,6 @@ fun RuntimeLogScreen(
                     EmptyState(
                         icon = Icons.Filled.Info,
                         title = if (events.isEmpty()) "暂无运行日志" else "没有匹配的日志",
-                        hint = if (events.isEmpty()) {
-                            "同步、刷新、提醒或日历异常记录会脱敏保存在本机"
-                        } else {
-                            "试试清除筛选条件或搜索关键字"
-                        },
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {

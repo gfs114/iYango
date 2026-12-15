@@ -46,17 +46,16 @@ import kotlinx.coroutines.delay
 private data class WidgetEntryDescriptor(
     val kind: WidgetPinKind,
     val title: String,
-    val sizeLabel: String,
 )
 
 private val WIDGET_ENTRIES = listOf(
-    WidgetEntryDescriptor(WidgetPinKind.NEXT_CLASS_PILL, "下一节课胶囊", "4×1"),
-    WidgetEntryDescriptor(WidgetPinKind.PREVIEW, "课程预览", "2×2"),
-    WidgetEntryDescriptor(WidgetPinKind.TODAY_SMALL, "今日课程", "4×2"),
-    WidgetEntryDescriptor(WidgetPinKind.TODAY_LARGE, "今日课程（大）", "4×4"),
-    WidgetEntryDescriptor(WidgetPinKind.RULER, "今日标尺", "4×4"),
-    WidgetEntryDescriptor(WidgetPinKind.WEEK, "周课表", "4×4"),
-    WidgetEntryDescriptor(WidgetPinKind.EXAM_COUNTDOWN, "考试与倒计时", "4×2"),
+    WidgetEntryDescriptor(WidgetPinKind.NEXT_CLASS_PILL, "下一节课胶囊"),
+    WidgetEntryDescriptor(WidgetPinKind.PREVIEW, "课程预览"),
+    WidgetEntryDescriptor(WidgetPinKind.TODAY_SMALL, "今日课程"),
+    WidgetEntryDescriptor(WidgetPinKind.TODAY_LARGE, "今日课程（大）"),
+    WidgetEntryDescriptor(WidgetPinKind.RULER, "今日标尺"),
+    WidgetEntryDescriptor(WidgetPinKind.WEEK, "周课表"),
+    WidgetEntryDescriptor(WidgetPinKind.EXAM_COUNTDOWN, "考试与倒计时"),
 )
 
 private data class TileEntryDescriptor(
@@ -125,7 +124,6 @@ fun SystemEntriesScreen(
                         WIDGET_ENTRIES.forEachIndexed { index, item ->
                             SystemEntryRow(
                                 title = item.title,
-                                secondary = item.sizeLabel,
                                 actionLabel = if (state.widgetPinSupported) "添加" else "桌面长按",
                                 enabled = state.widgetPinSupported,
                                 showDivider = index < WIDGET_ENTRIES.lastIndex,
@@ -150,7 +148,6 @@ fun SystemEntriesScreen(
                                 val busy = state.busyTile == item.kind
                                 SystemEntryRow(
                                     title = item.title,
-                                    secondary = null,
                                     actionLabel = if (busy) "添加中" else "添加",
                                     enabled = state.busyTile == null,
                                     showDivider = index < TILE_ENTRIES.lastIndex,
@@ -181,7 +178,6 @@ fun SystemEntriesScreen(
 @Composable
 private fun SystemEntryRow(
     title: String,
-    secondary: String?,
     actionLabel: String,
     enabled: Boolean,
     showDivider: Boolean,
@@ -193,25 +189,14 @@ private fun SystemEntryRow(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (!secondary.isNullOrBlank()) {
-                    Text(
-                        text = secondary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            )
             LiquidOutlinedButton(
                 onClick = onClick,
                 enabled = enabled,

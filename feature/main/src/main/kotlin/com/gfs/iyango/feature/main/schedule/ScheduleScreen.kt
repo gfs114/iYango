@@ -457,13 +457,11 @@ fun ScheduleContent(
                                             ScheduleUiState.NoTimetable -> EmptyState(
                                                 icon = Icons.Filled.DateRange,
                                                 title = "还没有课表",
-                                                hint = "先在「我的」中创建或导入课表",
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                             ScheduleUiState.NoSemester -> EmptyState(
                                                 icon = Icons.Filled.DateRange,
                                                 title = "未设置学期",
-                                                hint = "下拉同步教务课表，或在「我的」中创建学期",
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                             is ScheduleUiState.Error -> ErrorState(
@@ -1101,7 +1099,7 @@ private fun TemporaryDaySheet(
                 Text("所选日期课表：${owner?.name ?: "暂无课表"}", style = MaterialTheme.typography.bodySmall)
                 if (availableSources.isEmpty()) {
                     Text(
-                        text = "暂无其他课表；先在「我的课表」中新建或复制一份。",
+                        text = "暂无其他课表",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

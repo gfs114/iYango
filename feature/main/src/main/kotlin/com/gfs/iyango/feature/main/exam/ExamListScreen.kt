@@ -205,7 +205,6 @@ fun ExamListScreen(
                         EmptyState(
                             icon = Icons.Filled.Add,
                             title = if (state.filter == ExamFilter.ENDED) "暂无已结束日程" else "暂无考试或倒计时",
-                            hint = "右上角添加考试、考级、报名截止或放假倒数日",
                             modifier = Modifier.fillParentMaxHeight(0.75f),
                         )
                     }

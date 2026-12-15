@@ -184,7 +184,6 @@ internal fun CreditProgressPageLayout(
                 EmptyState(
                     icon = Icons.Filled.Info,
                     title = "未绑定教务账号",
-                    hint = "绑定并登录后可查询全部学期成绩与学分完成进度。",
                 )
                 Spacer(Modifier.height(Dimens.spacingM))
                 LiquidButton(onClick = onOpenSchool) {
@@ -591,7 +590,7 @@ private fun CurriculumPlanSectionCard(
     ) {
         if (effectiveSnapshot == null) {
             Text(
-                "暂无教务培养方案数据；点击“更新全部学期”或右上角“同步培养方案”可拉取教务系统的已修、正修读与待修读课程列表。",
+                "暂无教务培养方案数据",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

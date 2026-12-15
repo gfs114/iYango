@@ -101,26 +101,13 @@ import kotlinx.coroutines.launch
 
 internal data class ShowcaseSceneMeta(
     val title: String,
-    val detail: String,
 )
 
 private val V16_SHOWCASE_SCENES = listOf(
-    ShowcaseSceneMeta(
-        title = "单色图标与启动屏",
-        detail = "适配 Android 13+ 主题图标与原生启动屏",
-    ),
-    ShowcaseSceneMeta(
-        title = "Material You 动态取色",
-        detail = "跟随系统壁纸取色，联动课表与液态底栏",
-    ),
-    ShowcaseSceneMeta(
-        title = "免权限直存相册",
-        detail = "课表、海报与二维码一键落盘系统相册",
-    ),
-    ShowcaseSceneMeta(
-        title = "全局语义触感",
-        detail = "开关、滑杆刻度与排序均配细腻震感",
-    ),
+    ShowcaseSceneMeta(title = "单色图标与启动屏"),
+    ShowcaseSceneMeta(title = "Material You 动态取色"),
+    ShowcaseSceneMeta(title = "免权限直存相册"),
+    ShowcaseSceneMeta(title = "全局语义触感"),
 )
 
 internal val ShowcaseEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -503,15 +490,6 @@ private fun WhatsNewOneShotV16Stage(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = sceneMeta.detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
 

@@ -202,7 +202,6 @@ private fun AccountRequired(
         EmptyState(
             icon = Icons.Filled.Person,
             title = "还没有绑定教务账号",
-            hint = "绑定阳光学院教务账号后才能查询教室占用",
         )
         Spacer(Modifier.height(8.dp))
         LiquidButton(onClick = onOpenSchool) { Text("去绑定教务账号") }
@@ -224,7 +223,6 @@ private fun SessionExpired(
         EmptyState(
             icon = Icons.Filled.Lock,
             title = "教务会话已失效",
-            hint = "重新登录后即可继续查询教室占用",
         )
         Spacer(Modifier.height(8.dp))
         LiquidButton(onClick = onOpenSchool) { Text("重新登录") }
@@ -601,14 +599,6 @@ private fun FilterCard(
                 onSelect = onSection,
             )
 
-            if (state.draftDirty) {
-                Text(
-                    text = "条件已更改，点击查询后生效",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
             LiquidButton(
                 onClick = onQuery,
                 enabled = state.canQuery,
@@ -695,14 +685,6 @@ private fun ResultHeader(state: ClassroomUiState, result: ClassroomResult) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = buildString {
-                append("空闲 / 上课 / 借用 / 未知；点击“上课”或“借用”查看详情")
-                if (query.sectionCode.isNotEmpty()) append("。当前仅显示所选节次")
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -869,7 +851,7 @@ private fun DetailSheet(
                         val courses = state.detail?.courses.orEmpty()
                         if (courses.isEmpty()) {
                             Text(
-                                text = "学校未返回此时段详情（占用状态仍以使用情况为准）",
+                                text = "暂无详情",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

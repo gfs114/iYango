@@ -192,14 +192,18 @@ private fun CourseGrid(
                         if (state.hasFilters) TextButton(onClick = onReset, enabled = !state.busy) { Text("重置筛选") }
                         if (state.rows.isNotEmpty()) TextButton(onClick = onSelectAll, enabled = !state.busy) { Text("全选当前 ${state.rows.size} 门") }
                     }
-                    Text(if (state.hasFilters) "找到 ${state.rows.size} 门课程" else "轻触查看课程详情，长按多选",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.hasFilters) {
+                        Text(
+                            "找到 ${state.rows.size} 门课程",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             if (state.rows.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 EmptyHint(
-                    if (state.totalCount == 0) "还没有课程" else "没有匹配的课程",
-                    if (state.totalCount == 0) "添加第一门课，安排你的学习时间。" else "试试其他关键词，或清除周次和星期筛选。",
+                    title = if (state.totalCount == 0) "还没有课程" else "没有匹配的课程",
                     action = { LiquidButton(onClick = if (state.totalCount == 0) onAdd else onReset) { Text(if (state.totalCount == 0) "添加课程" else "清除筛选") } },
                 )
             }
@@ -327,12 +331,14 @@ private fun ArrangementSheet(group: ManagedCourse, onClose: () -> Unit, onEdit: 
 }
 
 @Composable
-private fun EmptyHint(title: String, description: String, action: @Composable () -> Unit = {}) {
+private fun EmptyHint(title: String, description: String = "", action: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Filled.DateRange, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (description.isNotBlank()) {
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         action()
     }
 }

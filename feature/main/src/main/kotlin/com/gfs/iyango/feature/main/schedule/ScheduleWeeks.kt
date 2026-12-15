@@ -254,7 +254,7 @@ private fun ScheduleWeeksSession(
             val isExempt = courseKey in autoSilentExemptKeys
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 Text(if (dragging) "正在拖动：${activeSource.course.name}" else "已暂存：${activeSource.course.name}（${activeSource.span}节）")
-                Text(feedback ?: "可选另一周，再点击目标节次；原安排在确认前保留", style = MaterialTheme.typography.bodySmall)
+                feedback?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = { dragging = false; candidate = null }, enabled = !busy) { Text("暂存到其他周") }
                     TextButton(onClick = { source = null; dragging = false; candidate = null }, enabled = !busy) { Text("取消调课") }

@@ -245,7 +245,6 @@ fun TodayScreen(
                     EmptyState(
                         icon = Icons.Filled.DateRange,
                         title = "还没有课表",
-                        hint = "去「我的-学期管理」创建学期并添加课程",
                     )
                     com.gfs.iyango.core.designsystem.liquidglass.LiquidButton(
                         onClick = onOpenSemesterManage,
@@ -575,7 +574,7 @@ internal fun TodayReadyContent(
             }
         }
         if (visibleModules.isEmpty()) item {
-            Text("首页模块已全部隐藏，可从右上角首页设置重新开启", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("首页模块已全部隐藏", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
     }
@@ -594,7 +593,7 @@ private fun UpcomingExamsSection(exams: List<UpcomingExam>, onClick: () -> Unit)
                 .clickable(onClick = onClick),
         ) {
             Text(
-                text = "近期没有考试安排 点击添加",
+                text = "近期没有考试安排",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
@@ -1608,7 +1607,7 @@ private fun CampusBriefingBottomSheet(
                             if (highlight.detail.isNotBlank()) {
                                 Text(
                                     text = highlight.detail,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -1643,7 +1642,7 @@ private fun BriefingStatChip(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = if (urgent) {
                 MaterialTheme.colorScheme.onErrorContainer
             } else {

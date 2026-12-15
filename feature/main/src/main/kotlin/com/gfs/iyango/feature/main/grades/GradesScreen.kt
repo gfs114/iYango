@@ -336,7 +336,6 @@ private fun NoAccountState(bottomPadding: Dp, onOpenSchool: () -> Unit) {
         EmptyState(
             icon = Icons.Filled.Star,
             title = "尚未登录教务",
-            hint = "登录后可查询成绩，并在断网或会话过期时查看本机缓存",
         )
         LiquidButton(onClick = onOpenSchool) {
             Text("去登录")
@@ -484,11 +483,6 @@ private fun GradesList(
                                 state.querying -> "正在查询成绩…"
                                 state.snapshot == null -> "还没有成绩缓存"
                                 else -> "该范围暂无成绩记录"
-                            },
-                            hint = when {
-                                state.querying -> "请稍候，查询完成后会自动更新"
-                                state.snapshot == null -> "下拉刷新获取教务成绩"
-                                else -> "成功查询后会覆盖本机缓存"
                             },
                         )
                     }

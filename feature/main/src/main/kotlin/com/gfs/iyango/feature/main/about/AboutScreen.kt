@@ -316,7 +316,7 @@ fun AboutScreen(
                     SectionCard(title = "诊断日志") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                "共 ${summary.count} 条 ${summary.bytes / 1024} KB（上限约 192 KB，自动轮替）",
+                                "共 ${summary.count} 条 ${summary.bytes / 1024} KB",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -328,13 +328,6 @@ fun AboutScreen(
                                 )
                             } else {
                                 recent.take(20).forEach { event -> DiagnosticRow(event) }
-                                if (recent.size > 20) {
-                                    Text(
-                                        "仅显示最近 20 条，导出文件包含全部 ${summary.count} 条",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 LiquidButton(

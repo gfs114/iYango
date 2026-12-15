@@ -1066,11 +1066,6 @@ private fun WallpaperCropDialog(
                             )
                         }
                     }
-                    Text(
-                        text = "拖动选框调整位置，拖右下角圆点缩放；选框比例与屏幕一致。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

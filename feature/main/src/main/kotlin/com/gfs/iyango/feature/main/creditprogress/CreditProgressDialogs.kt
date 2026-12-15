@@ -71,11 +71,6 @@ internal fun TotalTargetEditDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    "总学分目标与备注只影响本机进度展示，不会改动教务原始成绩。留空则显示未设置目标。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 LiquidOutlinedTextField(
                     value = targetText,
                     onValueChange = {
@@ -160,11 +155,6 @@ internal fun CategoryManagerDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    "分类支持修改名称、配额学分与教务原始属性映射；修改名称不影响已有课程规则绑定。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 categories.sortedBy { it.sortOrder }.forEach { category ->
                     GlassSurface(
                         material = GlassMaterial.CONTENT,
