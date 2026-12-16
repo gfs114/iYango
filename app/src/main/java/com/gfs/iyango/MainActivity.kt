@@ -26,6 +26,7 @@ import com.gfs.iyango.core.domain.AppAppearanceSnapshot
 import com.gfs.iyango.core.domain.ExternalScheduleImportBus
 import com.gfs.iyango.core.domain.ExternalScheduleImportPayload
 import com.gfs.iyango.core.domain.NfcTagPayloads
+import com.gfs.iyango.core.domain.OnboardingPort
 import com.gfs.iyango.core.domain.ProcessTextDestination
 import com.gfs.iyango.core.domain.ProcessTextDispatch
 import com.gfs.iyango.core.domain.ScheduleShareCodec
@@ -63,6 +64,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var whatsNew: WhatsNewPort
+
+    @Inject
+    lateinit var onboarding: OnboardingPort
 
     private val splashHandoff = SplashLogoHandoff()
 
@@ -425,18 +429,30 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         val isColdStart = savedInstanceState == null
+        val isExternalAction = intent?.component?.className?.endsWith("ShareToAiAssistantActivity") == true ||
+            intent?.action == Intent.ACTION_PROCESS_TEXT
+        if (isColdStart) consumeNavigationIntent(intent)
+        val hasExternalLaunchTarget = isExternalAction ||
+            pendingRoute.value != null ||
+            pendingTab.value != null ||
+            pendingCourseId.value != null
+
         var hasSyncWhatsNew by mutableStateOf(false)
+        var hasSyncOnboarding by mutableStateOf(false)
         var launchWhatsNewReady by mutableStateOf(!isColdStart)
         if (isColdStart) {
             lifecycleScope.launch {
-                // 更新页判定是一次磁盘/网络操作，异常不能把 launchWhatsNewReady 永久留在 false
-                // （那样启动屏会一直挂着），因此失败按「没有更新页」处理并务必置位。
+                // 必须在 whatsNew 之前评估 onboarding，避免全新安装时 whats_new 先写入
+                // last_seen_version_code 导致误判为老用户；异常不能阻塞启动屏退出。
+                hasSyncOnboarding = runCatching {
+                    onboarding.evaluateSyncOnLaunch(hasExternalLaunchTarget = hasExternalLaunchTarget)
+                }.getOrDefault(false)
                 hasSyncWhatsNew = runCatching { whatsNew.evaluateSyncOnLaunch() != null }.getOrDefault(false)
                 launchWhatsNewReady = true
                 runCatching { whatsNew.resolveRemoteFallbackIfNeeded() }
             }
         }
-        fun shouldArmSplashHandoff(): Boolean = hasSyncWhatsNew &&
+        fun shouldArmSplashHandoff(): Boolean = (hasSyncWhatsNew || hasSyncOnboarding) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             AppAppearanceSnapshot.appPreferences.animationsEnabled
 
@@ -499,7 +515,6 @@ class MainActivity : FragmentActivity() {
             splashHandoff.resetImmediate()
         }
 
-        if (isColdStart) consumeNavigationIntent(intent)
         setContent {
             IYangoActivityHost { settings, onThemeSettingsChange ->
                 val pendingCourse by pendingCourseId.collectAsStateWithLifecycle()

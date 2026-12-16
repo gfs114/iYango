@@ -83,6 +83,7 @@ object SecondaryPageLauncher {
 
     private fun createIntent(context: Context, parsed: SecondaryPageRoute): Intent {
         val intent = Intent(context, SecondaryPageActivity::class.java)
+        ParallelWindowEmbedding.intentActionFor(parsed)?.let { intent.action = it }
         intent.putExtra(SecondaryPageActivity.EXTRA_ROUTE, parsed.route)
         when (parsed) {
             is SecondaryPageRoute.Editor -> {

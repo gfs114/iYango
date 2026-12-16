@@ -44,9 +44,15 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.IYango">
+        <!-- Android 12L+ 原生平行视界（Jetpack Activity Embedding），不与旧 EasyGoClient 混用以防双分栏冲突。 -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.IYango.Starting"
             android:windowSoftInputMode="adjustResize">
             <!-- 快捷入口/外部目标统一走 iyango://open/<tab|route>，MainActivity 始终保持启用且只接受白名单目标。 -->

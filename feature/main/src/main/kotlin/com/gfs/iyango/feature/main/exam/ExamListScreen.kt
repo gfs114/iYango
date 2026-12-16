@@ -38,7 +38,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,11 +99,13 @@ import java.time.ZoneId
 fun ExamListScreen(
     onBack: () -> Unit,
     onOpenAiImport: (() -> Unit)? = null,
+    onOpenWebExamImport: (() -> Unit)? = null,
     viewModel: ExamListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val refreshNotice by viewModel.refreshNotice.collectAsStateWithLifecycle()
+    val schoolQuery by viewModel.schoolQuery.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Exam?>(null) }
     val pullState = rememberPullToRefreshState()
@@ -122,6 +127,19 @@ fun ExamListScreen(
                     }
                 },
                 actions = {
+                    if (state.hasSchoolAccount || onOpenWebExamImport != null) {
+                        GlassTopBarIconButton(
+                            onClick = {
+                                if (state.hasSchoolAccount) {
+                                    viewModel.openSchoolQuery()
+                                } else {
+                                    onOpenWebExamImport?.invoke()
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.DateRange, contentDescription = "教务考试查询")
+                        }
+                    }
                     if (onOpenAiImport != null) {
                         GlassTopBarIconButton(onClick = onOpenAiImport) {
                             Icon(AiRobotIcon, contentDescription = "AI 拍图导入")
@@ -221,6 +239,23 @@ fun ExamListScreen(
                 }
             }
         }
+    }
+
+    if (schoolQuery.open) {
+        SchoolExamQuerySheet(
+            state = schoolQuery,
+            onSelectTerm = viewModel::selectSchoolQueryTerm,
+            onSelectCategory = viewModel::selectSchoolQueryCategory,
+            onRetry = viewModel::retrySchoolQuery,
+            onSync = viewModel::syncSelectedSchoolTerm,
+            onOpenWebImport = onOpenWebExamImport?.let { openWeb ->
+                {
+                    viewModel.dismissSchoolQuery()
+                    openWeb()
+                }
+            },
+            onDismiss = viewModel::dismissSchoolQuery,
+        )
     }
 
     editing?.let { draft ->
@@ -352,6 +387,181 @@ private fun newExam(today: LocalDate) = Exam(
 private enum class DateTarget { START, END }
 
 private enum class TimeTarget { START, END }
+
+@Composable
+private fun SchoolExamQuerySheet(
+    state: SchoolExamQueryUiState,
+    onSelectTerm: (String) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onRetry: () -> Unit,
+    onSync: () -> Unit,
+    onOpenWebImport: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    LiquidModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassOverlayHeader(
+                title = "教务考试查询",
+                actions = {
+                    GlassTopBarIconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "关闭")
+                    }
+                },
+            )
+
+            if (state.terms.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.terms.take(10).forEach { term ->
+                        LiquidFilterChip(
+                            selected = state.selectedTerm == term.value,
+                            onClick = { onSelectTerm(term.value) },
+                            label = { Text(term.label) },
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.categories.forEach { cat ->
+                    LiquidFilterChip(
+                        selected = state.selectedCategory == cat.value,
+                        onClick = { onSelectCategory(cat.value) },
+                        label = { Text(cat.label) },
+                    )
+                }
+            }
+
+            if (state.serverNotice.isNotBlank()) {
+                Text(
+                    text = state.serverNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            state.error?.let { err ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    LiquidOutlinedButton(
+                        onClick = onRetry,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                    ) { Text("重试") }
+                }
+            }
+
+            when {
+                state.loadingOptions || state.querying -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    }
+                }
+                state.queried && state.results.isEmpty() -> {
+                    Text(
+                        text = "本条件暂无考试安排",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+                state.results.isNotEmpty() -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(
+                            items = state.results,
+                            key = { it.sourceExamId.ifBlank { "${it.subject}|${it.date}|${it.startTime}" } },
+                        ) { exam ->
+                            GlassSurface(
+                                material = GlassMaterial.CONTENT,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = exam.subject,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = examScheduleText(exam),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (exam.location.isNotBlank() || exam.seat.isNotBlank()) {
+                                        Text(
+                                            text = buildString {
+                                                if (exam.location.isNotBlank()) append(exam.location)
+                                                if (exam.seat.isNotBlank()) {
+                                                    if (isNotEmpty()) append(" ")
+                                                    append("座位 ").append(exam.seat)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (exam.note.isNotBlank()) {
+                                        Text(
+                                            text = exam.note,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onOpenWebImport != null) {
+                    LiquidOutlinedButton(
+                        onClick = onOpenWebImport,
+                        enabled = !state.syncing,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) { Text("网页导入") }
+                }
+                LiquidButton(
+                    onClick = onSync,
+                    enabled = state.selectedTerm.isNotBlank() && !state.loadingOptions && !state.syncing,
+                    modifier = Modifier.weight(1.3f).height(46.dp),
+                ) { Text(if (state.syncing) "同步中…" else "同步到考试列表") }
+            }
+        }
+    }
+}
 
 /** 新建/编辑考试底部 Sheet。 */
 @Composable

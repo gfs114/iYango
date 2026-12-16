@@ -14,6 +14,8 @@ internal object YguConfig {
     const val WRAPPER: String = "$BASE/framework/xsMainV.htmlx?jumpUrl=/view/kbxx/kbcx/kbxx_xzb_ljjy.jsp"
     const val TIMETABLE: String = "$BASE/view/kbxx/kbcx/kbxx_xzb_ljjy.jsp"
     const val CURRICULUM_PROGRESS: String = "$BASE/xxwcqk/xxwcqkOnkclb.do?isdb=0"
+    const val EXAM_QUERY: String = "$BASE/xsks/xsksap_query"
+    const val EXAM_LIST: String = "$BASE/xsks/xsksap_list"
 
     /** 只允许访问学校站点下的 jsxsd 路径；登录重定向额外允许站点根。 */
     fun allowedRequestUrl(url: String): Boolean {

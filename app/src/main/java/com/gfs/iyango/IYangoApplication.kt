@@ -2,10 +2,8 @@ package com.gfs.iyango
 
 import android.app.Activity
 import android.app.Application
-import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.gfs.iyango.core.domain.AppSettingsPort
@@ -21,11 +19,11 @@ import com.gfs.iyango.core.domain.RefreshResource
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.WebDavSyncPort
 import com.gfs.iyango.core.domain.runSuspendCatching
+import com.gfs.iyango.data.repository.ExamRefreshHandler
 import com.gfs.iyango.data.repository.GradeRefreshHandler
 import com.gfs.iyango.data.repository.ProfileRefreshHandler
 import com.gfs.iyango.data.repository.RefreshHandlerRegistry
 import com.gfs.iyango.data.repository.SchoolTimetableRefreshHandler
-import com.gfs.iyango.data.seed.DemoSeeder
 import com.gfs.iyango.feature.main.settings.WallpaperBitmapCache
 import com.gfs.iyango.platform.android.AndroidBiometricPromptManager
 import com.gfs.iyango.platform.android.AndroidCampusPrintManager
@@ -53,11 +51,11 @@ class IYangoApplication : Application(), Configuration.Provider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
-    @Inject lateinit var demoSeeder: Lazy<DemoSeeder>
     @Inject lateinit var widgetUpdater: Lazy<AndroidWidgetUpdater>
     @Inject lateinit var refreshHandlers: Lazy<RefreshHandlerRegistry>
     @Inject lateinit var timetableRefreshHandler: Lazy<SchoolTimetableRefreshHandler>
     @Inject lateinit var gradeRefreshHandler: Lazy<GradeRefreshHandler>
+    @Inject lateinit var examRefreshHandler: Lazy<ExamRefreshHandler>
     @Inject lateinit var profileRefreshHandler: Lazy<ProfileRefreshHandler>
     @Inject lateinit var refreshCoordinator: Lazy<RefreshCoordinatorPort>
     @Inject lateinit var reminderCoordinator: Lazy<ReminderCoordinatorPort>
@@ -83,10 +81,13 @@ class IYangoApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // 早于首个 Activity 注册原生平行视界（Activity Embedding）规则。
+        ParallelWindowEmbedding.install(this)
         // 惰性登记刷新处理器：后台进程（成绩闹钟）不经过前台回调，也能按需创建 handler。
         refreshHandlers.get().apply {
             registerFactory(RefreshResource.TIMETABLE) { timetableRefreshHandler.get() }
             registerFactory(RefreshResource.GRADES) { gradeRefreshHandler.get() }
+            registerFactory(RefreshResource.EXAMS) { examRefreshHandler.get() }
             registerFactory(RefreshResource.PROFILE) { profileRefreshHandler.get() }
         }
         foregroundTracker = AppForegroundTracker(
@@ -103,7 +104,6 @@ class IYangoApplication : Application(), Configuration.Provider {
         hasEnteredForeground = true
         applicationScope.launch {
             if (isColdStart) {
-                runSuspendCatching { seedDemoDataOnce() }.onFailure { Log.e(TAG, "演示数据播种失败", it) }
                 // 创建即启动各自的防抖观察流，勿再追加一次 refresh/updateAll。
                 reminderCoordinator.get()
                 autoSilentCoordinator.get()
@@ -137,20 +137,6 @@ class IYangoApplication : Application(), Configuration.Provider {
         if (level >= TRIM_MEMORY_BACKGROUND) WallpaperBitmapCache.trim()
     }
 
-    /** 跨冷启动记录初始化结果；展示课程只允许进入 Debug 包。 */
-    private suspend fun seedDemoDataOnce() {
-        val prefs = getSharedPreferences(DEMO_PREFS, MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_DEMO_SEEDED, false)) {
-            demoSeeder.get().seedDemoIfEmpty()
-            prefs.edit().putBoolean(KEY_DEMO_SEEDED, true).apply()
-        }
-        val isDebug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (isDebug && !prefs.getBoolean(KEY_SHOWCASE_SEEDED, false)) {
-            demoSeeder.get().ensureTestShowcaseCourses()
-            prefs.edit().putBoolean(KEY_SHOWCASE_SEEDED, true).apply()
-        }
-    }
-
     private inner class ForegroundLifecycleBridge : ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
             foregroundTracker.onActivityStarted()
@@ -174,12 +160,5 @@ class IYangoApplication : Application(), Configuration.Provider {
         }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
-    }
-
-    private companion object {
-        private const val TAG = "IYangoApplication"
-        private const val DEMO_PREFS = "demo_seed"
-        private const val KEY_DEMO_SEEDED = "demo_seeded"
-        private const val KEY_SHOWCASE_SEEDED = "showcase_seeded"
     }
 }

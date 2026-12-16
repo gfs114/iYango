@@ -76,6 +76,7 @@ internal sealed interface AccountAction {
 fun SchoolAccountScreen(
     onBack: () -> Unit,
     onOpenSync: () -> Unit,
+    onOpenWebImport: () -> Unit = {},
     viewModel: SchoolAccountViewModel = hiltViewModel(),
 ) {
     val active by viewModel.activeConnection.collectAsStateWithLifecycle()
@@ -95,26 +96,29 @@ fun SchoolAccountScreen(
 
     val knownConnections = connections ?: return
     SchoolAccountContent(
-        SchoolAccountUiState(active, knownConnections, account, password, remember, loginEntry,
+        state = SchoolAccountUiState(active, knownConnections, account, password, remember, loginEntry,
             submitting, busyId, message, error, restoringId),
-        onBack, onOpenSync,
-    ) { action ->
-        when (action) {
-            is AccountAction.AccountChanged -> viewModel.setAccount(action.value)
-            is AccountAction.PasswordChanged -> viewModel.setPassword(action.value)
-            is AccountAction.RememberChanged -> viewModel.setRememberPassword(action.value)
-            is AccountAction.Fill -> viewModel.fillFromHistory(action.connection)
-            is AccountAction.Restore -> viewModel.restore(action.id)
-            is AccountAction.Delete -> viewModel.requestDelete(action.connection)
-            AccountAction.OpenLogin -> viewModel.openLoginForm()
-            AccountAction.CloseLogin -> viewModel.closeLoginForm()
-            AccountAction.Submit -> viewModel.submitLogin()
-            AccountAction.Refresh -> viewModel.refreshProfile()
-            AccountAction.Logout -> viewModel.requestLogout()
-            AccountAction.ClearHistory -> viewModel.requestClearHistory()
-            AccountAction.MessageShown -> viewModel.consumeMessage()
-        }
-    }
+        onBack = onBack,
+        onOpenSync = onOpenSync,
+        onOpenWebImport = onOpenWebImport,
+        onAction = { action ->
+            when (action) {
+                is AccountAction.AccountChanged -> viewModel.setAccount(action.value)
+                is AccountAction.PasswordChanged -> viewModel.setPassword(action.value)
+                is AccountAction.RememberChanged -> viewModel.setRememberPassword(action.value)
+                is AccountAction.Fill -> viewModel.fillFromHistory(action.connection)
+                is AccountAction.Restore -> viewModel.restore(action.id)
+                is AccountAction.Delete -> viewModel.requestDelete(action.connection)
+                AccountAction.OpenLogin -> viewModel.openLoginForm()
+                AccountAction.CloseLogin -> viewModel.closeLoginForm()
+                AccountAction.Submit -> viewModel.submitLogin()
+                AccountAction.Refresh -> viewModel.refreshProfile()
+                AccountAction.Logout -> viewModel.requestLogout()
+                AccountAction.ClearHistory -> viewModel.requestClearHistory()
+                AccountAction.MessageShown -> viewModel.consumeMessage()
+            }
+        },
+    )
     deleting?.let { connection ->
         AccountConfirmation("删除账号？",
             "将删除 " + connection.accountDisplayName + " 的账号记录和保存凭据，本地课表保留。",
@@ -148,6 +152,23 @@ internal fun SchoolAccountContent(
     state: SchoolAccountUiState,
     onBack: () -> Unit,
     onOpenSync: () -> Unit,
+    onAction: (AccountAction) -> Unit,
+) {
+    SchoolAccountContent(
+        state = state,
+        onBack = onBack,
+        onOpenSync = onOpenSync,
+        onOpenWebImport = {},
+        onAction = onAction,
+    )
+}
+
+@Composable
+internal fun SchoolAccountContent(
+    state: SchoolAccountUiState,
+    onBack: () -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenWebImport: () -> Unit,
     onAction: (AccountAction) -> Unit,
 ) {
     var pages by rememberSaveable { mutableStateOf(listOf(AccountPage.OVERVIEW.name)) }
@@ -203,6 +224,7 @@ internal fun SchoolAccountContent(
                 onOpenSync = {},
                 onPush = {},
                 onOpenWebsite = {},
+                onOpenWebImport = {},
                 onAction = {},
                 isPreview = true,
                 modifier = Modifier
@@ -220,6 +242,7 @@ internal fun SchoolAccountContent(
             onOpenSync = onOpenSync,
             onPush = { push(it) },
             onOpenWebsite = { openWebsite() },
+            onOpenWebImport = onOpenWebImport,
             onAction = onAction,
             modifier = Modifier.backPreviewLayer(backPreview, cardStyle = true),
         )
@@ -235,6 +258,7 @@ private fun AccountSubPage(
     onOpenSync: () -> Unit,
     onPush: (AccountPage) -> Unit,
     onOpenWebsite: () -> Unit,
+    onOpenWebImport: () -> Unit = {},
     onAction: (AccountAction) -> Unit,
     isPreview: Boolean = false,
     modifier: Modifier = Modifier,
@@ -256,6 +280,7 @@ private fun AccountSubPage(
                 SchoolLoginPage(
                     title = title, state = state, onAction = onAction,
                     onHelp = { onPush(AccountPage.HELP) }, onWebsite = onOpenWebsite,
+                    onWebImport = onOpenWebImport,
                 )
             }
             return@Box

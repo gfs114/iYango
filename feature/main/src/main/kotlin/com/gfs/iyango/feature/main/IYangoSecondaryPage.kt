@@ -35,6 +35,7 @@ import com.gfs.iyango.feature.main.about.AboutScreen
 import com.gfs.iyango.feature.main.about.AppUpdateScreen
 import com.gfs.iyango.feature.main.about.RuntimeLogScreen
 import com.gfs.iyango.feature.main.about.WhatsNewReplayScreen
+import com.gfs.iyango.feature.main.onboarding.OnboardingReplayScreen
 import com.gfs.iyango.feature.main.ai.AiAssistantScreen
 import com.gfs.iyango.feature.main.ai.AiConfigScreen
 import com.gfs.iyango.feature.main.ai.AiProviderDetailScreen
@@ -43,9 +44,11 @@ import com.gfs.iyango.feature.main.coursemanage.CourseManageScreen
 import com.gfs.iyango.feature.main.creditprogress.CreditProgressScreen
 import com.gfs.iyango.feature.main.editor.CourseEditorScreen
 import com.gfs.iyango.feature.main.exam.ExamListScreen
+import com.gfs.iyango.feature.main.exam.WebExamImportScreen
 import com.gfs.iyango.feature.main.export.ScheduleExportScreen
 import com.gfs.iyango.feature.main.importexport.AiImportScreen
 import com.gfs.iyango.feature.main.importexport.ImportExportScreen
+import com.gfs.iyango.feature.main.importexport.WebTimetableImportScreen
 import com.gfs.iyango.feature.main.mine.AppearanceState
 import com.gfs.iyango.feature.main.mine.MineAppearanceScreen
 import com.gfs.iyango.feature.main.mine.MineCategory
@@ -126,9 +129,12 @@ fun IYangoSecondaryPage(
         null
     }
 
+    val webRouteId = (route as? SecondaryPageRoute.Plain)?.id?.takeIf {
+        it == "webimport" || it == "webexamimport"
+    }
     val glassPalette = remember(themeSettings.globalGlass) { themeSettings.globalGlass.toGlassPalette() }
     val glassHighlightAngle = rememberGlassHighlightAngleProvider(
-        enabled = themeSettings.gyroHighlightEnabled && wallpaperUi.motionEnabled,
+        enabled = webRouteId == null && themeSettings.gyroHighlightEnabled && wallpaperUi.motionEnabled,
     )
 
     CompositionLocalProvider(
@@ -144,6 +150,20 @@ fun IYangoSecondaryPage(
             enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !wallpaperUi.predictiveBackEnabled,
         ) {
             onBack()
+        }
+        if (webRouteId != null) {
+            // 原生 WebView 页跳过 GlassBackdropHost 离屏图层与陀螺仪重绘，彻底杜绝 HWUI WebViewFunctor 闪屏。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorScheme.background),
+            ) {
+                when (webRouteId) {
+                    "webexamimport" -> WebExamImportScreen(onBack = onBack)
+                    else -> WebTimetableImportScreen(onBack = onBack)
+                }
+            }
+            return@CompositionLocalProvider
         }
         GlassBackdropHost(
             modifier = Modifier
@@ -244,6 +264,7 @@ private fun SecondaryRouteContent(
                     appPreferences = appPreferences,
                     onDefaultStartTabChange = wallpaperViewModel::setDefaultStartTab,
                     onNavigationLayoutChange = wallpaperViewModel::setNavigationLayout,
+                    onBottomBarStyleChange = wallpaperViewModel::setBottomBarStyle,
                     onAnimationsEnabledChange = wallpaperViewModel::setAnimationsEnabled,
                     onPredictiveBackEnabledChange = wallpaperViewModel::setPredictiveBackEnabled,
                     savedAccentPresets = appPreferences.savedAccentPresets,
@@ -273,6 +294,7 @@ private fun SecondaryRouteContent(
                         SchoolAccountScreen(
                             onBack = onBack,
                             onOpenSync = { openRoute("schoolsync") },
+                            onOpenWebImport = { openRoute("webimport") },
                         )
                     }
                 }
@@ -284,6 +306,7 @@ private fun SecondaryRouteContent(
                 route.id == "exams" -> ExamListScreen(
                     onBack = onBack,
                     onOpenAiImport = { openRoute("aiimport") },
+                    onOpenWebExamImport = { openRoute("webexamimport") },
                 )
                 route.id == "timetable" -> TimetableManageScreen(
                     onBack = onBack,
@@ -361,6 +384,13 @@ private fun SecondaryRouteContent(
                     onBack = onBack,
                     onOpenScheduleExport = { openRoute("scheduleexport") },
                     onOpenAiImport = { openRoute("aiimport") },
+                    onOpenWebImport = { openRoute("webimport") },
+                )
+                route.id == "webimport" -> WebTimetableImportScreen(
+                    onBack = onBack,
+                )
+                route.id == "webexamimport" -> WebExamImportScreen(
+                    onBack = onBack,
                 )
                 route.id == "aiimport" -> AiImportScreen(
                     onBack = onBack,
@@ -422,12 +452,14 @@ private fun SecondaryRouteContent(
                     onOpenDockGlassDev = { openRoute("dockglass/dev") },
                     onOpenRuntimeLogs = { openRoute("runtimelogs") },
                     onOpenAppUpdate = { openRoute("appupdate") },
+                    onOpenOnboarding = { openRoute("onboarding") },
                 )
                 route.id == "appupdate" -> AppUpdateScreen(
                     onBack = onBack,
                     onOpenWhatsNew = { openRoute("whatsnew") },
                 )
                 route.id == "whatsnew" -> WhatsNewReplayScreen(onBack = onBack)
+                route.id == "onboarding" -> OnboardingReplayScreen(onBack = onBack)
                 route.id == "runtimelogs" -> RuntimeLogScreen(onBack = onBack)
                 // 白名单内未覆盖的兜底（理论上不可达：parse 保证只有已知路由）。
                 else -> Box(Modifier.fillMaxSize())

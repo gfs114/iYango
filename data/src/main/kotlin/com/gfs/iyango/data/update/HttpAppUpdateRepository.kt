@@ -52,7 +52,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-internal const val FALLBACK_VERSION_NAME = "1.9"
+internal const val FALLBACK_VERSION_NAME = "2.0"
 
 /**
  * 基于独立 [OkHttpClient] 的应用更新检测仓储。

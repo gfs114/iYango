@@ -16,6 +16,7 @@ import com.gfs.iyango.core.model.CellTextAlign
 import com.gfs.iyango.core.model.CourseInfoField
 import com.gfs.iyango.core.model.DisplaySettingsBundle
 import com.gfs.iyango.core.model.GridLineStyle
+import com.gfs.iyango.core.model.BottomBarStyle
 import com.gfs.iyango.core.model.NavigationLayout
 import com.gfs.iyango.core.model.PinnedClassroomBuilding
 import com.gfs.iyango.core.model.ReminderSettings
@@ -422,6 +423,7 @@ class DataStoreAppSettings internal constructor(
         val version: Int = 1,
         val defaultStartTab: Int = 0,
         val navigationLayout: String = "AUTO",
+        val bottomBarStyle: String = BottomBarStyle.LIQUID_GLASS.name,
         val animationsEnabled: Boolean = true,
         val predictiveBackEnabled: Boolean = true,
         val wallpaperPath: String = "",
@@ -475,6 +477,8 @@ class DataStoreAppSettings internal constructor(
             defaultStartTab = defaultStartTab,
             navigationLayout = runCatching { NavigationLayout.valueOf(navigationLayout) }
                 .getOrDefault(NavigationLayout.AUTO),
+            bottomBarStyle = runCatching { BottomBarStyle.valueOf(bottomBarStyle) }
+                .getOrDefault(BottomBarStyle.LIQUID_GLASS),
             animationsEnabled = animationsEnabled,
             predictiveBackEnabled = predictiveBackEnabled,
             wallpaperPath = wallpaperPath,
@@ -605,6 +609,7 @@ private fun AppPreferences.toDto(): DataStoreAppSettings.AppPreferencesDto =
         version = version,
         defaultStartTab = defaultStartTab,
         navigationLayout = navigationLayout.name,
+        bottomBarStyle = bottomBarStyle.name,
         animationsEnabled = animationsEnabled,
         predictiveBackEnabled = predictiveBackEnabled,
         wallpaperPath = wallpaperPath,

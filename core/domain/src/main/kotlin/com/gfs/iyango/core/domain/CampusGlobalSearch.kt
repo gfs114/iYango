@@ -61,13 +61,17 @@ object CampusGlobalSearch {
         SearchableDestination("display?perTimetable=false", "课表显示", "课表字号、网格与显示内容", listOf("课表显示", "网格", "字号", "时间轴")),
         SearchableDestination("wallpaper", "壁纸与背景", "静态、动态壁纸、系统动态课表壁纸与日出日落切换", listOf("壁纸", "背景", "视频", "动态", "动态壁纸", "锁屏壁纸", "必应")),
         SearchableDestination("font", "字体与可读性", "自定义字体、字号缩放与灰字增强", listOf("字体", "缩放", "清晰")),
+        SearchableDestination("mine/appearance", "外观与布局", "主题色、底部栏样式、深浅色与动画", listOf("外观", "主题", "底部栏", "导航栏", "底栏样式", "原生底栏", "深色", "浅色")),
         SearchableDestination("liquidglass", "液态玻璃", "调整导航栏、卡片与底栏液态玻璃效果", listOf("玻璃", "透明", "模糊", "底栏")),
         SearchableDestination("importexport", "导入导出", "文件导入、口令二维码分享与图片导出", listOf("导入", "导出", "二维码", "口令", "ics", "csv")),
+        SearchableDestination("webimport", "官方网页导入", "无痕打开阳光学院教务网页解析课表，不保存账号会话", listOf("网页导入", "官方网页", "免登录", "解析课表", "教务网页", "webview")),
+        SearchableDestination("webexamimport", "网页考试导入", "无痕打开阳光学院教务考试安排页解析考试时间与考场", listOf("网页考试", "考试查询", "考场", "座位号", "期末考试", "补考")),
         SearchableDestination("aiimport", "AI 拍图导入", "拍图或粘贴文本导入课表、考试与作业", listOf("拍图", "识表", "ai导入", "作业导入", "考试导入")),
         SearchableDestination("aiconfig", "AI 接口配置", "配置 OpenAI / Anthropic / DeepSeek 接口", listOf("api", "key", "模型", "接口", "deepseek")),
         SearchableDestination("settingsbackup", "设置备份与重置", "本地导出备份与 WebDAV 云同步", listOf("备份", "webdav", "恢复", "云同步", "重置")),
         SearchableDestination("scheduleexport", "导出课表图片", "生成高清课表长图保存到相册或打印课表", listOf("导出图片", "课表图", "相册", "打印", "pdf")),
         SearchableDestination("appupdate", "版本更新", "检查新版、切换下载镜像与更新日志", listOf("更新", "版本", "升级", "下载")),
+        SearchableDestination("onboarding", "功能引导", "新用户一镜到底上手演示与快捷登录", listOf("引导", "新手", "教程", "上手", "演示", "介绍")),
         SearchableDestination("about", "关于与反馈", "应用信息、运行日志与问题反馈", listOf("关于", "日志", "反馈", "开发者")),
     )
 

@@ -90,6 +90,7 @@ fun ImportExportScreen(
     onBack: () -> Unit,
     onOpenScheduleExport: () -> Unit = {},
     onOpenAiImport: () -> Unit = {},
+    onOpenWebImport: () -> Unit = {},
     viewModel: ImportExportViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -317,6 +318,10 @@ fun ImportExportScreen(
 
             SectionCard(title = "导入") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidButton(
+                        onClick = onOpenWebImport,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) { Text("官方网页导入") }
                     LiquidButton(
                         onClick = onOpenAiImport,
                         modifier = Modifier.fillMaxWidth().height(48.dp),

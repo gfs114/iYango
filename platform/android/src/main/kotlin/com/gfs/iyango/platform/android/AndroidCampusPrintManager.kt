@@ -19,7 +19,6 @@ import android.print.pdf.PrintedPdfDocument
 import com.gfs.iyango.core.domain.CampusPrintPort
 import com.gfs.iyango.core.domain.SchedulePrintDocument
 import java.io.FileOutputStream
-import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,22 +28,18 @@ import javax.inject.Singleton
 @Singleton
 class AndroidCampusPrintManager @Inject constructor() : CampusPrintPort {
 
-    @Volatile
-    private var currentActivityRef: WeakReference<Activity>? = null
+    private val resumedActivities = ResumedActivityStack<Activity>()
 
     fun onActivityResumed(activity: Activity) {
-        currentActivityRef = WeakReference(activity)
+        resumedActivities.onResumed(activity)
     }
 
     fun onActivityPaused(activity: Activity) {
-        if (currentActivityRef?.get() === activity) {
-            currentActivityRef = null
-        }
+        resumedActivities.onPaused(activity)
     }
 
     override fun printSchedule(document: SchedulePrintDocument): Boolean {
-        val activity = currentActivityRef?.get()
-            ?.takeIf { !it.isFinishing && !it.isDestroyed }
+        val activity = resumedActivities.current()
             ?: return false
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: return false

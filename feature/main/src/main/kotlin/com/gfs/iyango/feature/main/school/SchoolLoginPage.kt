@@ -54,6 +54,7 @@ internal fun SchoolLoginPage(
     onAction: (AccountAction) -> Unit,
     onHelp: () -> Unit,
     onWebsite: () -> Unit,
+    onWebImport: () -> Unit = {},
 ) {
     val dark = isDarkTheme()
     val colors = MaterialTheme.colorScheme.copy(
@@ -126,8 +127,13 @@ internal fun SchoolLoginPage(
                             }
                         }
                         HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.outlineVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             val links = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
+                            TextButton(onClick = onWebImport, enabled = !state.busy, colors = links) { Text("网页导入课表") }
                             TextButton(onClick = { websiteError = runCatching(onWebsite).isFailure },
                                 enabled = !state.busy, colors = links) { Text("教务网站") }
                             TextButton(onClick = onHelp, enabled = !state.busy, colors = links) { Text("登录帮助") }

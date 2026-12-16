@@ -13,6 +13,7 @@ import com.gfs.iyango.core.domain.WallpaperTone
 import com.gfs.iyango.core.model.AppPreferences
 import com.gfs.iyango.core.model.BingWallpaperTarget
 import com.gfs.iyango.core.model.DayPeriod
+import com.gfs.iyango.core.model.BottomBarStyle
 import com.gfs.iyango.core.model.NavigationLayout
 import com.gfs.iyango.core.model.WallpaperSwitchMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -288,6 +289,10 @@ class WallpaperViewModel @Inject constructor(
 
     fun setNavigationLayout(layout: NavigationLayout) {
         updatePreferences { it.copy(navigationLayout = layout) }
+    }
+
+    fun setBottomBarStyle(style: BottomBarStyle) {
+        updatePreferences { it.copy(bottomBarStyle = style) }
     }
 
     fun setAnimationsEnabled(enabled: Boolean) {

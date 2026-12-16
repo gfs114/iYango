@@ -83,9 +83,9 @@ import com.gfs.iyango.feature.main.about.AppUpdateDialog
 import com.gfs.iyango.feature.main.about.AppUpdateViewModel
 import com.gfs.iyango.feature.main.about.WhatsNewOverlayHost
 import com.gfs.iyango.feature.main.about.WhatsNewViewModel
+import com.gfs.iyango.feature.main.onboarding.OnboardingOverlayHost
+import com.gfs.iyango.feature.main.onboarding.OnboardingViewModel
 import com.gfs.iyango.feature.main.grades.GradesScreen
-import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTab
-import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTabs
 import com.gfs.iyango.feature.main.mine.MineDestination
 import com.gfs.iyango.feature.main.mine.MineScreen
 import com.gfs.iyango.feature.main.privacy.BiometricLockGate
@@ -113,17 +113,8 @@ internal data class MainDestination(
     val icon: ImageVector,
 )
 
-/**
- * 液态玻璃 Dock 几何：条高 56dp / 内容行 48dp（酷安 16.6.5 `liquid_bottom_navigation`
- * 实测值：容器 182px@3.25 = 56dp、内容行 156px = 48dp、content padding 4dp）。
- */
-private val DockHeight = 56.dp
-
-/** 页面内容与 Dock 之间的呼吸间距。 */
+/** 页面内容与侧边栏底部之间的呼吸间距。 */
 private val DockBreathing = 8.dp
-
-/** Dock 距屏幕左右边距（酷安生产页实测 65px@3.25 = 20dp）。 */
-private val DockHorizontalMargin = 20.dp
 
 /** 自动布局切换为侧边导航的窗口宽度阈值（按可用宽度，不按设备型号）。 */
 private val SideNavigationWidthThreshold = 600.dp
@@ -196,9 +187,16 @@ fun IYangoMainApp(
     LaunchedEffect(pendingWhatsNew?.versionCode) {
         whatsNewExitProgress = 0f
     }
+    val onboardingViewModel: OnboardingViewModel = hiltViewModel()
+    val pendingOnboarding by onboardingViewModel.pendingOnboarding.collectAsStateWithLifecycle()
+    var onboardingExitProgress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pendingOnboarding) {
+        onboardingExitProgress = 0f
+    }
+    val hasLaunchOverlay = pendingWhatsNew != null || pendingOnboarding
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockFootprint = DockHeight + navBarBottom + DockBreathing
+    val dockFootprint = bottomBarFootprint(appPreferences.bottomBarStyle, navBarBottom)
 
     // 侧边导航按窗口可用宽度判断（不按设备型号）；显式设置优先于自动判定。
     val windowWidth = with(LocalDensity.current) {
@@ -210,6 +208,7 @@ fun IYangoMainApp(
         NavigationLayout.AUTO -> windowWidth >= SideNavigationWidthThreshold
     }
     val showDock = !sideNavigation
+    val needsDockBackdrop = showDock && appPreferences.bottomBarStyle.requiresBackdropCapture()
     val contentBottomPadding = if (sideNavigation) navBarBottom + DockBreathing else dockFootprint
 
     // Selection is a user event, not a round trip through route effects. Save it with
@@ -429,12 +428,17 @@ fun IYangoMainApp(
             } else {
                 contentBackdrop
             }
-            // 同窗口景深联动：更新页退场时底层主壳由 0.97f 同步落位至 1f；常态零图层开销。
-            val mainShellDepthModifier = if (pendingWhatsNew != null && motionEnabled) {
+            // 同窗口景深联动：更新页或引导页退场时底层主壳由 0.97f 同步落位至 1f；常态零图层开销。
+            val mainShellDepthModifier = if (hasLaunchOverlay && motionEnabled) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = 0.97f + 0.03f * whatsNewExitProgress.coerceIn(0f, 1f)
+                        val exitProgress = if (pendingWhatsNew != null) {
+                            whatsNewExitProgress
+                        } else {
+                            onboardingExitProgress
+                        }
+                        val s = 0.97f + 0.03f * exitProgress.coerceIn(0f, 1f)
                         scaleX = s
                         scaleY = s
                     }
@@ -460,7 +464,7 @@ fun IYangoMainApp(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .layerBackdrop(contentBackdrop),
+                                .then(if (needsDockBackdrop) Modifier.layerBackdrop(contentBackdrop) else Modifier),
                         )
                     }
                 } else {
@@ -469,7 +473,7 @@ fun IYangoMainApp(
                         prewarmVisitedMask = prewarmVisitedMask,
                         animateSwitch = motionEnabled,
                         content = tabContent,
-                        modifier = Modifier.layerBackdrop(contentBackdrop),
+                        modifier = if (needsDockBackdrop) Modifier.layerBackdrop(contentBackdrop) else Modifier,
                     )
                 }
                 if (showDock) {
@@ -486,38 +490,20 @@ fun IYangoMainApp(
                         }.then(if (dockVisible) Modifier else Modifier.clearAndSetSemantics {})
                             .blockInputWhenInactive(dockVisible),
                     ) {
-                        LiquidBottomTabs(
-                            selectedTabIndex = selectedTabIndexGetter,
+                        MainBottomBar(
+                            style = appPreferences.bottomBarStyle,
+                            destinations = destinations,
+                            selectedTab = selectedTab,
+                            selectedTabIndexGetter = selectedTabIndexGetter,
                             interactive = dockVisible,
                             onTabSelected = ::selectTab,
-                            backdrop = dockBackdrop,
-                            tabsCount = destinations.size,
-                            surfaceAlphaLight = themeSettings.dockSurfaceAlphaLight,
-                            surfaceAlphaDark = themeSettings.dockSurfaceAlphaDark,
-                            glassSettings = themeSettings.dockGlass,
-                            modifier = Modifier
-                                .padding(horizontal = DockHorizontalMargin)
-                                // [酷安实测对齐] 只避让底部系统内边距，左右保持 20dp（酷安生产页 65px@3.25），
-                                // 不再叠加 side safe inset，否则实际边距会变成 35dp、整条比酷安窄 30dp。
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
-                        ) {
-                            // [酷安对齐] 选中项图标/文字用主题强调色（酷安生产页实测：选中 tab 为 accent）。
-                            destinations.forEachIndexed { index, destination ->
-                                LiquidBottomTab(
-                                    index = index,
-                                    selected = index == selectedTab,
-                                ) {
-                                    DockTabContent(
-                                        destination = destination,
-                                        selected = index == selectedTab,
-                                    )
-                                }
-                            }
-                        }
+                            dockBackdrop = if (needsDockBackdrop) dockBackdrop else null,
+                            themeSettings = themeSettings,
+                        )
                     }
                 }
             }
-            if (pendingWhatsNew == null) {
+            if (!hasLaunchOverlay) {
                 updatePromptRelease?.let { release ->
                     AppUpdateDialog(
                         release = release,
@@ -532,15 +518,32 @@ fun IYangoMainApp(
                     )
                 }
             }
-            pendingWhatsNew?.let { release ->
+            val activeWhatsNew = pendingWhatsNew
+            if (activeWhatsNew != null) {
                 WhatsNewOverlayHost(
-                    release = release,
+                    release = activeWhatsNew,
                     splashHandoffArmed = whatsNewSplashHandoffArmed,
                     iconAlpha = whatsNewIconAlpha,
                     contentProgress = whatsNewContentProgress,
                     onIconBoundsChanged = onWhatsNewIconBoundsChanged,
                     onExitProgressChanged = { whatsNewExitProgress = it },
                     onFinished = whatsNewViewModel::markSeen,
+                )
+            } else if (pendingOnboarding) {
+                OnboardingOverlayHost(
+                    splashHandoffArmed = whatsNewSplashHandoffArmed,
+                    iconAlpha = whatsNewIconAlpha,
+                    contentProgress = whatsNewContentProgress,
+                    onIconBoundsChanged = onWhatsNewIconBoundsChanged,
+                    onExitProgressChanged = { onboardingExitProgress = it },
+                    onOpenWebImport = { openRoute("webimport") },
+                    onOpenImport = { openRoute("importexport") },
+                    onFinished = { chosenStartTab ->
+                        if (!explicitTargetApplied) {
+                            selectTab(chosenStartTab.coerceIn(0, destinations.lastIndex))
+                        }
+                    },
+                    viewModel = onboardingViewModel,
                 )
             }
         }
@@ -556,11 +559,6 @@ fun IYangoMainApp(
  * [图标明暗自适应] 图标颜色跟随主题背景：浅色主题纯黑、深色主题纯白（ThemeMode 跟随系统时
  * 即随系统深浅色切换）；选中差异只由文字颜色 + 透镜透出的强调色层体现。
  */
-@Composable
-private fun ColumnScope.DockTabContent(destination: MainDestination, selected: Boolean) {
-    DockTabContent(label = destination.label, icon = destination.icon, selected = selected)
-}
-
 @Composable
 internal fun ColumnScope.DockTabContent(label: String, icon: ImageVector, selected: Boolean) {
     val contentColor = if (selected) {

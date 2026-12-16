@@ -93,7 +93,10 @@ import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.domain.ThemeMode
 import com.gfs.iyango.core.model.AppPreferences
+import com.gfs.iyango.core.model.BottomBarStyle
 import com.gfs.iyango.core.model.NavigationLayout
+import com.gfs.iyango.feature.main.BottomBarStyleLivePreview
+import com.gfs.iyango.feature.main.bottomBarStyleLabel
 import com.gfs.iyango.core.model.SchoolConnection
 import com.gfs.iyango.core.model.SchoolConnectionStatus
 
@@ -190,6 +193,7 @@ fun MineAppearanceScreen(
     appPreferences: AppPreferences = AppPreferences(),
     onDefaultStartTabChange: (Int) -> Unit = {},
     onNavigationLayoutChange: (NavigationLayout) -> Unit = {},
+    onBottomBarStyleChange: (BottomBarStyle) -> Unit = {},
     onAnimationsEnabledChange: (Boolean) -> Unit = {},
     onPredictiveBackEnabledChange: (Boolean) -> Unit = {},
     savedAccentPresets: List<String> = appPreferences.savedAccentPresets,
@@ -236,6 +240,7 @@ fun MineAppearanceScreen(
                     preferences = appPreferences,
                     onDefaultStartTabChange = onDefaultStartTabChange,
                     onNavigationLayoutChange = onNavigationLayoutChange,
+                    onBottomBarStyleChange = onBottomBarStyleChange,
                     onAnimationsEnabledChange = onAnimationsEnabledChange,
                     onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
                     systemPredictiveBackChecker = systemPredictiveBackChecker,
@@ -558,6 +563,7 @@ private fun LayoutSection(
     preferences: AppPreferences,
     onDefaultStartTabChange: (Int) -> Unit,
     onNavigationLayoutChange: (NavigationLayout) -> Unit,
+    onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onAnimationsEnabledChange: (Boolean) -> Unit,
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
     systemPredictiveBackChecker: (() -> SystemPredictiveBackStatus)? = null,
@@ -582,6 +588,17 @@ private fun LayoutSection(
                     label = label,
                     selected = preferences.defaultStartTab == index,
                     onClick = { onDefaultStartTabChange(index) },
+                )
+            }
+        }
+        Text("底部栏样式", style = MaterialTheme.typography.bodyLarge)
+        BottomBarStyleLivePreview(style = preferences.bottomBarStyle)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BottomBarStyle.entries.forEach { style ->
+                OptionPill(
+                    label = bottomBarStyleLabel(style),
+                    selected = preferences.bottomBarStyle == style,
+                    onClick = { onBottomBarStyleChange(style) },
                 )
             }
         }

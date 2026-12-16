@@ -236,6 +236,20 @@ enum class NavigationLayout {
     SIDE,
 }
 
+/** 底部导航栏样式。 */
+enum class BottomBarStyle {
+    /** 液态玻璃悬浮胶囊（默认，带折射与可拖拽滑块）。 */
+    LIQUID_GLASS,
+    /** Android 原生 Material 3 贴底导航栏。 */
+    MATERIAL_NATIVE,
+    /** Material 3 Expressive 悬浮胶囊。 */
+    EXPRESSIVE_FLOATING,
+    /** 极简紧凑胶囊（仅选中展开标签）。 */
+    MINIMAL_COMPACT,
+    /** 贴底半透明磨砂栏。 */
+    FROSTED_DOCKED,
+}
+
 /** 次级/三级灰色文字可读性增强模式。 */
 enum class GrayTextMode {
     DEFAULT,
@@ -318,6 +332,7 @@ data class AppPreferences(
     /** 默认启动页：0=今日 1=课表 2=成绩 3=我的。 */
     val defaultStartTab: Int = 0,
     val navigationLayout: NavigationLayout = NavigationLayout.AUTO,
+    val bottomBarStyle: BottomBarStyle = BottomBarStyle.LIQUID_GLASS,
     val animationsEnabled: Boolean = true,
     /** 应用级预测性返回动画开关（仅 Android 13+ 显示；需同时满足系统级预测性返回已开启）。 */
     val predictiveBackEnabled: Boolean = true,

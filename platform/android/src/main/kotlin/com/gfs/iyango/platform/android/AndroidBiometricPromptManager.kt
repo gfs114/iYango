@@ -12,7 +12,6 @@ import com.gfs.iyango.core.domain.BiometricAuthResult
 import com.gfs.iyango.core.domain.BiometricAvailability
 import com.gfs.iyango.core.domain.BiometricPromptPort
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -29,20 +28,16 @@ class AndroidBiometricPromptManager @Inject constructor(
 ) : BiometricPromptPort {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    @Volatile
-    private var currentActivityRef: WeakReference<FragmentActivity>? = null
+    private val resumedActivities = ResumedActivityStack<FragmentActivity>()
 
     fun onActivityResumed(activity: Activity) {
         if (activity is FragmentActivity) {
-            currentActivityRef = WeakReference(activity)
+            resumedActivities.onResumed(activity)
         }
     }
 
     fun onActivityPaused(activity: Activity) {
-        if (currentActivityRef?.get() === activity) {
-            currentActivityRef = null
-        }
+        resumedActivities.onPaused(activity)
     }
 
     override fun availability(): BiometricAvailability {
@@ -61,8 +56,7 @@ class AndroidBiometricPromptManager @Inject constructor(
         if (availability() != BiometricAvailability.AVAILABLE) {
             return BiometricAuthResult.Failed("当前设备未启用锁屏或生物识别")
         }
-        val activity = currentActivityRef?.get()
-            ?.takeIf { !it.isFinishing && !it.isDestroyed }
+        val activity = resumedActivities.current()
             ?: return BiometricAuthResult.Failed("请回到应用前台后重试")
 
         return suspendCancellableCoroutine { cont ->

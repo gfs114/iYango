@@ -32,6 +32,7 @@ import com.gfs.iyango.core.model.AutoSilentMode
 import com.gfs.iyango.core.model.BingWallpaperTarget
 import com.gfs.iyango.core.model.CreditRecordAnchor
 import com.gfs.iyango.core.model.GrayTextMode
+import com.gfs.iyango.core.model.BottomBarStyle
 import com.gfs.iyango.core.model.NavigationLayout
 import com.gfs.iyango.core.model.PinnedClassroomBuilding
 import com.gfs.iyango.core.model.ReminderSettings
@@ -138,6 +139,7 @@ class DefaultSettingsBackup @Inject constructor(
             preferences = PreferencesDto(
                 defaultStartTab = prefs.defaultStartTab,
                 navigationLayout = prefs.navigationLayout.name,
+                bottomBarStyle = prefs.bottomBarStyle.name,
                 animationsEnabled = prefs.animationsEnabled,
                 predictiveBackEnabled = prefs.predictiveBackEnabled,
                 wallpaperScrim = prefs.wallpaperScrim,
@@ -872,6 +874,7 @@ internal data class AiCustomShortcutDto(
 internal data class PreferencesDto(
     val defaultStartTab: Int = 0,
     val navigationLayout: String = "AUTO",
+    val bottomBarStyle: String? = null,
     val animationsEnabled: Boolean = true,
     val predictiveBackEnabled: Boolean = true,
     val wallpaperScrim: Float = 0.18f,
@@ -910,6 +913,9 @@ internal data class PreferencesDto(
     fun applyTo(current: AppPreferences): AppPreferences = current.copy(
         defaultStartTab = defaultStartTab,
         navigationLayout = toModel().navigationLayout,
+        bottomBarStyle = bottomBarStyle?.let { raw ->
+            runSuspendCatching { BottomBarStyle.valueOf(raw) }.getOrNull()
+        } ?: current.bottomBarStyle,
         animationsEnabled = animationsEnabled,
         predictiveBackEnabled = predictiveBackEnabled,
         wallpaperScrim = wallpaperScrim,
@@ -949,6 +955,9 @@ internal data class PreferencesDto(
         defaultStartTab = defaultStartTab.coerceIn(0, 3),
         navigationLayout = runSuspendCatching { NavigationLayout.valueOf(navigationLayout) }
             .getOrDefault(NavigationLayout.AUTO),
+        bottomBarStyle = bottomBarStyle?.let { raw ->
+            runSuspendCatching { BottomBarStyle.valueOf(raw) }.getOrNull()
+        } ?: BottomBarStyle.LIQUID_GLASS,
         animationsEnabled = animationsEnabled,
         predictiveBackEnabled = predictiveBackEnabled,
         wallpaperScrim = wallpaperScrim.coerceIn(0f, 0.8f),

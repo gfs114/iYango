@@ -39,6 +39,7 @@ import com.gfs.iyango.core.domain.GradeQueryPort
 import com.gfs.iyango.core.domain.GradeRepositoryPort
 import com.gfs.iyango.core.domain.GalleryExportPort
 import com.gfs.iyango.core.domain.NfcTagPort
+import com.gfs.iyango.core.domain.OnboardingPort
 import com.gfs.iyango.core.domain.OutdoorWeatherSchedulerPort
 import com.gfs.iyango.core.domain.PrivacyLockSessionPort
 import com.gfs.iyango.core.domain.RefreshCoordinatorPort
@@ -48,6 +49,7 @@ import com.gfs.iyango.core.domain.ScheduleDataPort
 import com.gfs.iyango.core.domain.ScheduleTransferPort
 import com.gfs.iyango.core.domain.SchoolAuthPort
 import com.gfs.iyango.core.domain.SchoolCredentialStore
+import com.gfs.iyango.core.domain.SchoolExamPort
 import com.gfs.iyango.core.domain.TermBrowseCachePort
 import com.gfs.iyango.core.domain.SchoolTimetablePort
 import com.gfs.iyango.core.domain.SchoolTimetableSyncPort
@@ -62,6 +64,8 @@ import com.gfs.iyango.core.domain.WallpaperStore
 import com.gfs.iyango.core.domain.WeatherRepositoryPort
 import com.gfs.iyango.core.domain.WebDavCredentialStore
 import com.gfs.iyango.core.domain.WebDavSyncPort
+import com.gfs.iyango.core.domain.WebExamImportPort
+import com.gfs.iyango.core.domain.WebTimetableImportPort
 import com.gfs.iyango.core.domain.WhatsNewPort
 import com.gfs.iyango.core.domain.WidgetConfigPort
 import com.gfs.iyango.platform.android.AndroidAiCredentialStore
@@ -88,6 +92,7 @@ import com.gfs.iyango.data.ai.DeepSeekAndVoiceNetworkClient
 import com.gfs.iyango.data.ai.DefaultCampusAiAssistant
 import com.gfs.iyango.data.ai.OpenAiScheduleImportClient
 import com.gfs.iyango.data.db.IYangoDatabase
+import com.gfs.iyango.data.update.DefaultOnboardingRepository
 import com.gfs.iyango.data.update.DefaultWhatsNewRepository
 import com.gfs.iyango.data.update.HttpAppUpdateRepository
 import com.gfs.iyango.data.repository.AppRefreshCoordinator
@@ -106,6 +111,7 @@ import com.gfs.iyango.data.repository.HttpBingWallpaperRepository
 import com.gfs.iyango.data.repository.HttpWebDavSyncRepository
 import com.gfs.iyango.data.repository.OpenMeteoWeatherRepository
 import com.gfs.iyango.data.repository.YguGradeQueryRepository
+import com.gfs.iyango.data.school.ygu.DefaultWebTimetableImportParser
 import com.gfs.iyango.data.repository.IYangoDatabaseProvider
 import com.gfs.iyango.data.repository.RoomAdjustmentRepository
 import com.gfs.iyango.data.repository.RoomAiChatHistoryRepository
@@ -113,6 +119,7 @@ import com.gfs.iyango.data.repository.RoomClassroomRepository
 import com.gfs.iyango.data.repository.RoomCreditProgressRepository
 import com.gfs.iyango.data.repository.RoomEffectiveSchedule
 import com.gfs.iyango.data.repository.RoomExamRepository
+import com.gfs.iyango.data.repository.RoomSchoolExamRepository
 import com.gfs.iyango.data.repository.RoomGradeCurrentSemesterResolver
 import com.gfs.iyango.data.repository.RoomGradeRepository
 import com.gfs.iyango.data.repository.RoomScheduleDataPort
@@ -138,8 +145,6 @@ import javax.inject.Singleton
  * 说明：
  * - [RoomTimetableRepository] / [RoomScheduleDataPort] 均为 data 层 @Inject 构造类，
  *   除端口绑定外无需显式 @Provides；
- * - [com.gfs.iyango.data.seed.DemoSeeder] 为 @Inject 构造类（依赖 [IYangoDatabase]），
- *   Hilt 自动构造，无需显式绑定；
  * - 数据库构造封装在 data 的 [IYangoDatabaseProvider]，此处为其构造参数
  *   `allowDestructive` 提供绑定：debug 构建允许破坏性迁移，release 禁止。
  */
@@ -361,6 +366,11 @@ abstract class AppBindings {
     @Singleton
     abstract fun bindWhatsNewPort(impl: DefaultWhatsNewRepository): WhatsNewPort
 
+    /** 全新安装首次打开一镜到底功能引导状态端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindOnboardingPort(impl: DefaultOnboardingRepository): OnboardingPort
+
     /** 新出分通知平台端口 → Notification 实现。 */
     @Binds
     @Singleton
@@ -437,6 +447,27 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun bindWeatherRepositoryPort(impl: OpenMeteoWeatherRepository): WeatherRepositoryPort
+
+    /** 阳光学院官方网页无痕课表解析端口（纯本地解码，不保存任何 Cookie/账号会话）。 */
+    @Binds
+    @Singleton
+    abstract fun bindWebTimetableImportPort(
+        impl: DefaultWebTimetableImportParser,
+    ): WebTimetableImportPort
+
+    /** 阳光学院教务直连考试时间查询与同步端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindSchoolExamPort(
+        impl: RoomSchoolExamRepository,
+    ): SchoolExamPort
+
+    /** 阳光学院官方网页无痕考试提取与本地去重写入端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindWebExamImportPort(
+        impl: RoomSchoolExamRepository,
+    ): WebExamImportPort
 
     /** 户外课恶劣天气后台周期检查调度端口。 */
     @Binds

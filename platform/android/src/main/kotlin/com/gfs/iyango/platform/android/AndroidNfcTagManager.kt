@@ -33,20 +33,23 @@ class AndroidNfcTagManager @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : NfcTagPort {
 
+    private val resumedActivities = ResumedActivityStack<Activity>()
+
     @Volatile
-    private var currentActivityRef: WeakReference<Activity>? = null
+    private var activeReaderActivityRef: WeakReference<Activity>? = null
 
     @Volatile
     private var activeCancel: (() -> Unit)? = null
 
     fun onActivityResumed(activity: Activity) {
-        currentActivityRef = WeakReference(activity)
+        resumedActivities.onResumed(activity)
     }
 
     fun onActivityPaused(activity: Activity) {
-        if (currentActivityRef?.get() === activity) {
+        resumedActivities.onPaused(activity)
+        if (activeReaderActivityRef?.get() === activity) {
             runCatching { NfcAdapter.getDefaultAdapter(context)?.disableReaderMode(activity) }
-            currentActivityRef = null
+            activeReaderActivityRef = null
         }
     }
 
@@ -65,8 +68,7 @@ class AndroidNfcTagManager @Inject constructor(
         if (!adapter.isEnabled) {
             return NfcWriteResult.Failed("请先在系统设置中开启 NFC")
         }
-        val activity = currentActivityRef?.get()
-            ?.takeIf { !it.isFinishing && !it.isDestroyed }
+        val activity = resumedActivities.current()
             ?: return NfcWriteResult.Failed("请保持应用在前台后重试")
 
         val message = buildNdefMessage(payload)
@@ -74,6 +76,9 @@ class AndroidNfcTagManager @Inject constructor(
         return suspendCancellableCoroutine { cont ->
             fun disableReader() {
                 runCatching { adapter.disableReaderMode(activity) }
+                if (activeReaderActivityRef?.get() === activity) {
+                    activeReaderActivityRef = null
+                }
                 activeCancel = null
             }
 
@@ -100,6 +105,7 @@ class AndroidNfcTagManager @Inject constructor(
 
             val enabled = runCatching {
                 adapter.enableReaderMode(activity, callback, flags, null)
+                activeReaderActivityRef = WeakReference(activity)
                 true
             }.getOrDefault(false)
 

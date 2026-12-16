@@ -86,6 +86,7 @@ fun AboutScreen(
     onOpenDockGlassDev: () -> Unit = {},
     onOpenRuntimeLogs: () -> Unit = {},
     onOpenAppUpdate: () -> Unit = {},
+    onOpenOnboarding: () -> Unit = {},
     viewModel: AboutViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -246,6 +247,12 @@ fun AboutScreen(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
+                    }
+                    LiquidOutlinedButton(
+                        onClick = onOpenOnboarding,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text("功能引导")
                     }
                 }
             }
