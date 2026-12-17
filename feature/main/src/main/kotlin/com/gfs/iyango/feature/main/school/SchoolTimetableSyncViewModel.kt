@@ -12,6 +12,7 @@ import com.gfs.iyango.core.domain.SchoolSyncPrepareResult
 import com.gfs.iyango.core.domain.SchoolSyncPreview
 import com.gfs.iyango.core.domain.SchoolTimetablePort
 import com.gfs.iyango.core.domain.SchoolTimetableSyncPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.model.SchoolConnection
 import com.gfs.iyango.core.model.SchoolTermOption
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -185,6 +186,10 @@ class SchoolTimetableSyncViewModel @Inject constructor(
 
     fun setStartDate(value: String) {
         startDate.value = value
+    }
+
+    fun setCurrentWeek(week: Int) {
+        startDate.value = SemesterWeekCalculator.startDateForCurrentWeek(week, LocalDate.now()).toString()
     }
 
     fun setTotalWeeks(value: String) {

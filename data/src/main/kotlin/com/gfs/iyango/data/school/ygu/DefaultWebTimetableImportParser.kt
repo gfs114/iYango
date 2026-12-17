@@ -80,8 +80,17 @@ class DefaultWebTimetableImportParser @Inject constructor(
         if (!YguWebNavigationPolicy.allowsNavigation(source)) {
             return YguWebTimetableMetadata()
         }
+        val currentWeek = (obj["currentWeek"] as? JsonPrimitive)
+            ?.content
+            ?.toIntOrNull()
+            ?.takeIf { it in 1..MAX_WEEK }
+            ?: 0
         if (status != "timetable") {
-            return YguWebTimetableMetadata(status = status, source = source)
+            return YguWebTimetableMetadata(
+                status = status,
+                source = source,
+                currentWeek = currentWeek,
+            )
         }
         val navigateUrl = obj.stringOrNull("navigateUrl") ?: return YguWebTimetableMetadata()
         val schoolTerm = obj.stringOrNull("schoolTerm") ?: return YguWebTimetableMetadata()
@@ -113,6 +122,7 @@ class DefaultWebTimetableImportParser @Inject constructor(
             templateId = templateId,
             allWeeks = allWeeks,
             semesters = semesters,
+            currentWeek = currentWeek,
         )
     }
 
@@ -120,6 +130,18 @@ class DefaultWebTimetableImportParser @Inject constructor(
         rawJsResult: String,
         schoolTerm: String?,
         campusCode: String?,
+    ): WebTimetableParseResult = parseCurrentPagePayload(
+        rawJsResult = rawJsResult,
+        schoolTerm = schoolTerm,
+        campusCode = campusCode,
+        currentWeek = null,
+    )
+
+    override fun parseCurrentPagePayload(
+        rawJsResult: String,
+        schoolTerm: String?,
+        campusCode: String?,
+        currentWeek: Int?,
     ): WebTimetableParseResult {
         if (rawJsResult.isBlank() || rawJsResult.length > YguWebConfig.MAX_PAGE_PAYLOAD_CHARS) {
             return WebTimetableParseResult.Failed("当前页面返回了无效的课表数据，请重新打开课表后重试")
@@ -142,13 +164,30 @@ class DefaultWebTimetableImportParser @Inject constructor(
             }
             return WebTimetableParseResult.Failed(message)
         }
-        return parseSanitizedHtml(html = html, schoolTerm = schoolTerm, campusCode = campusCode)
+        return parseSanitizedHtml(
+            html = html,
+            schoolTerm = schoolTerm,
+            campusCode = campusCode,
+            currentWeek = currentWeek,
+        )
     }
 
     override fun parseSanitizedHtml(
         html: String,
         schoolTerm: String?,
         campusCode: String?,
+    ): WebTimetableParseResult = parseSanitizedHtml(
+        html = html,
+        schoolTerm = schoolTerm,
+        campusCode = campusCode,
+        currentWeek = null,
+    )
+
+    override fun parseSanitizedHtml(
+        html: String,
+        schoolTerm: String?,
+        campusCode: String?,
+        currentWeek: Int?,
     ): WebTimetableParseResult {
         if (!YguWebNavigationPolicy.isSanitizedTable(html)) {
             return WebTimetableParseResult.Failed("当前页面返回了无效的课表数据，请重新打开课表后重试")
@@ -220,11 +259,14 @@ class DefaultWebTimetableImportParser @Inject constructor(
         val campusResult = inferCampusAndSlots(normalizedTerm, unique, campusCode)
         val semester = normalizedTerm?.let { term ->
             val maxEndWeek = unique.maxOfOrNull { it.endWeek } ?: DEFAULT_TOTAL_WEEKS
-            val monday = LocalDate.now(clock).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val today = LocalDate.now(clock)
+            val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val resolvedWeek = currentWeek?.takeIf { it in 1..MAX_WEEK } ?: 1
+            val startDate = monday.minusWeeks((resolvedWeek - 1).toLong())
             ScheduleJsonSemester(
                 name = "阳光学院 $term",
-                startDate = monday.toString(),
-                totalWeeks = maxOf(DEFAULT_TOTAL_WEEKS, maxEndWeek).coerceAtMost(MAX_WEEK),
+                startDate = startDate.toString(),
+                totalWeeks = maxOf(DEFAULT_TOTAL_WEEKS, maxEndWeek, resolvedWeek).coerceAtMost(MAX_WEEK),
                 isCurrent = true,
             )
         }

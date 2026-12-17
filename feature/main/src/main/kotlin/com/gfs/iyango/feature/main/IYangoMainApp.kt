@@ -537,6 +537,7 @@ fun IYangoMainApp(
                     onIconBoundsChanged = onWhatsNewIconBoundsChanged,
                     onExitProgressChanged = { onboardingExitProgress = it },
                     onOpenWebImport = { openRoute("webimport") },
+                    onOpenWebLogin = { openRoute("schoolweblogin") },
                     onOpenImport = { openRoute("importexport") },
                     onFinished = { chosenStartTab ->
                         if (!explicitTargetApplied) {

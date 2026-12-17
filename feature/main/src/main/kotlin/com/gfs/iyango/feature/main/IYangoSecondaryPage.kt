@@ -62,6 +62,7 @@ import com.gfs.iyango.core.domain.QuickTileKind
 import com.gfs.iyango.feature.main.schedule.CourseRawScreen
 import com.gfs.iyango.feature.main.school.SchoolAccountScreen
 import com.gfs.iyango.feature.main.school.SchoolTimetableSyncScreen
+import com.gfs.iyango.feature.main.school.SchoolWebLoginScreen
 import com.gfs.iyango.feature.main.search.GlobalSearchScreen
 import com.gfs.iyango.feature.main.semester.SemesterManageScreen
 import com.gfs.iyango.feature.main.settings.AppIconScreen
@@ -130,7 +131,7 @@ fun IYangoSecondaryPage(
     }
 
     val webRouteId = (route as? SecondaryPageRoute.Plain)?.id?.takeIf {
-        it == "webimport" || it == "webexamimport"
+        it == "webimport" || it == "webexamimport" || it == "schoolweblogin"
     }
     val glassPalette = remember(themeSettings.globalGlass) { themeSettings.globalGlass.toGlassPalette() }
     val glassHighlightAngle = rememberGlassHighlightAngleProvider(
@@ -160,6 +161,10 @@ fun IYangoSecondaryPage(
             ) {
                 when (webRouteId) {
                     "webexamimport" -> WebExamImportScreen(onBack = onBack)
+                    "schoolweblogin" -> {
+                        SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                        SchoolWebLoginScreen(onBack = onBack)
+                    }
                     else -> WebTimetableImportScreen(onBack = onBack)
                 }
             }
@@ -295,6 +300,7 @@ private fun SecondaryRouteContent(
                             onBack = onBack,
                             onOpenSync = { openRoute("schoolsync") },
                             onOpenWebImport = { openRoute("webimport") },
+                            onOpenWebLogin = { openRoute("schoolweblogin") },
                         )
                     }
                 }
@@ -392,6 +398,10 @@ private fun SecondaryRouteContent(
                 route.id == "webexamimport" -> WebExamImportScreen(
                     onBack = onBack,
                 )
+                route.id == "schoolweblogin" -> {
+                    SecureWindowEffect(enabled = appPreferences.preventSensitiveScreenshots)
+                    SchoolWebLoginScreen(onBack = onBack)
+                }
                 route.id == "aiimport" -> AiImportScreen(
                     onBack = onBack,
                     onOpenAiConfig = { openRoute("aiconfig") },

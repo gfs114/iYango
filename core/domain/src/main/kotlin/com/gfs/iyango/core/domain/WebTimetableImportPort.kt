@@ -9,6 +9,8 @@ object YguWebConfig {
     const val ORIGIN: String = "https://jwgl.ygu.edu.cn"
     const val BASE: String = "$ORIGIN/jsxsd"
     const val LOGIN: String = "$BASE/"
+    const val AUTH_ORIGIN: String = "https://auth.ygu.edu.cn"
+    const val AUTH_BASE: String = "$AUTH_ORIGIN/authserver"
     const val COURSE_ENTRY: String = "$BASE/xskb/xskb_list.do"
     const val COURSE_ENTRY_ALL_WEEKS: String = "$COURSE_ENTRY?viweType=0"
     const val EXAM_QUERY: String = "$BASE/xsks/xsksap_query"
@@ -80,9 +82,46 @@ object YguWebNavigationPolicy {
         return rawPath == "/jsxsd" || rawPath.startsWith("/jsxsd/")
     }
 
+    /** 仅允许 HTTPS `auth.ygu.edu.cn` 的 `/authserver` 与 `/authserver/...` 统一身份认证路径。 */
+    fun allowsAuthNavigation(url: String): Boolean {
+        if (url.isEmpty() || url != url.trim()) return false
+        if (CONTROL_OR_SPACE_OR_BACKSLASH.containsMatchIn(url)) return false
+        val matchesPrefix = url == YguWebConfig.AUTH_BASE ||
+            url.startsWith("${YguWebConfig.AUTH_BASE}/") ||
+            url.startsWith("${YguWebConfig.AUTH_BASE}?")
+        if (!matchesPrefix) return false
+        val pathname = url.substringBefore('?').substringBefore('#')
+        if (PATH_TRAVERSAL_OR_ENCODED.containsMatchIn(pathname)) return false
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (!uri.host.equals("auth.ygu.edu.cn", ignoreCase = true)) return false
+        if (uri.port != -1) return false
+        if (uri.rawUserInfo != null) return false
+        val rawPath = uri.rawPath.orEmpty()
+        return rawPath == "/authserver" || rawPath.startsWith("/authserver/")
+    }
+
+    /** 允许受控 WebView 在教务系统与学校统一身份认证之间往返跳转。 */
+    fun allowsBrowserNavigation(url: String): Boolean =
+        allowsNavigation(url) || allowsAuthNavigation(url)
+
+    /**
+     * 统一身份认证回调教务时后端常拼出 `http://jwgl.ygu.edu.cn/jsxsd/?ticket=...`；
+     * 仅对严格匹配的教务 `/jsxsd` 路径升级为 `https://`，其余地址一律返回 null。
+     */
+    fun upgradeJwglHttpCallback(url: String): String? {
+        if (!url.startsWith("http://", ignoreCase = true)) return null
+        val candidate = "https://${url.substring("http://".length)}"
+        return candidate.takeIf(::allowsNavigation)
+    }
+
     /** 允许空子框架 `about:blank`（避免拦截学校框架初始化空白 iframe），主文档严格禁用。 */
     fun allowsSubframeNavigation(url: String): Boolean =
         url == "about:blank" || allowsNavigation(url)
+
+    /** 受控 WebView 的子框架白名单（支持教务页与统一身份认证页）。 */
+    fun allowsBrowserSubframeNavigation(url: String): Boolean =
+        url == "about:blank" || allowsBrowserNavigation(url)
 
     fun isValidCourseEntryNavigateUrl(url: String): Boolean =
         allowsNavigation(url) && url.startsWith("${YguWebConfig.COURSE_ENTRY}?")
@@ -116,6 +155,8 @@ data class YguWebTimetableMetadata(
     val templateId: String = "",
     val allWeeks: Boolean = false,
     val semesters: List<String> = emptyList(),
+    /** 从教务页识别到的当前教学周（1..30），未识别为 0。 */
+    val currentWeek: Int = 0,
 )
 
 /** 自动协同状态机对当前网页状态给出的下一步动作。 */
@@ -244,10 +285,26 @@ interface WebTimetableImportPort {
         campusCode: String? = null,
     ): WebTimetableParseResult
 
+    /** 带自动识别当前周次的载荷解析；默认回退到三参重载。 */
+    fun parseCurrentPagePayload(
+        rawJsResult: String,
+        schoolTerm: String?,
+        campusCode: String?,
+        currentWeek: Int?,
+    ): WebTimetableParseResult = parseCurrentPagePayload(rawJsResult, schoolTerm, campusCode)
+
     /** 直接解析已通过白名单净化的 `<table>...</table>` HTML 并转为标准交换 JSON 字节。 */
     fun parseSanitizedHtml(
         html: String,
         schoolTerm: String? = null,
         campusCode: String? = null,
     ): WebTimetableParseResult
+
+    /** 带自动识别当前周次的净化 HTML 解析；默认回退到三参重载。 */
+    fun parseSanitizedHtml(
+        html: String,
+        schoolTerm: String?,
+        campusCode: String?,
+        currentWeek: Int?,
+    ): WebTimetableParseResult = parseSanitizedHtml(html, schoolTerm, campusCode)
 }

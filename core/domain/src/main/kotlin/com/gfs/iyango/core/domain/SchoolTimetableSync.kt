@@ -58,6 +58,8 @@ data class SchoolSyncPreview(
     val defaultStartDate: String = "",
     val defaultTotalWeeks: Int = 20,
     val existingStartDate: String = "",
+    /** 从教务页自动识别到的当前周次（1..30），未识别为 0。 */
+    val detectedCurrentWeek: Int = 0,
     val baseSignature: String = "",
     val officialTimes: Boolean = false,
     val timeUnconfirmed: Boolean = false,

@@ -8,6 +8,7 @@ import com.gfs.iyango.core.domain.ScheduleImportPreview
 import com.gfs.iyango.core.domain.ScheduleImportReadResult
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
 import com.gfs.iyango.core.domain.ScheduleTransferPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.domain.WebTimetableImportPort
 import com.gfs.iyango.core.domain.WebTimetableParseResult
@@ -16,6 +17,7 @@ import com.gfs.iyango.core.domain.YguWebSyncCoordinator
 import com.gfs.iyango.core.domain.YguWebTimetableMetadata
 import com.gfs.iyango.core.model.Timetable
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,6 +58,7 @@ class WebTimetableImportViewModel @Inject constructor(
     val error = MutableStateFlow<String?>(null)
     val warnings = MutableStateFlow<List<String>>(emptyList())
     val detectedTerm = MutableStateFlow<String?>(null)
+    val detectedCurrentWeek = MutableStateFlow(0)
     val selectedCampusCode = MutableStateFlow<String?>(null)
     val detectedCampus = MutableStateFlow<String?>(null)
     val isMixedCampus = MutableStateFlow(false)
@@ -66,6 +69,8 @@ class WebTimetableImportViewModel @Inject constructor(
     val targetInfo = MutableStateFlow<ScheduleImportTargetInfo?>(null)
     val selectedKeys = MutableStateFlow<Set<String>>(emptySet())
     val applySemester = MutableStateFlow(true)
+    val semesterStartDate = MutableStateFlow("")
+    val semesterTotalWeeks = MutableStateFlow(SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS)
     val applyTimeSlots = MutableStateFlow(true)
     val applyDisplayConfig = MutableStateFlow(false)
     val confirmDuplicate = MutableStateFlow(false)
@@ -82,6 +87,9 @@ class WebTimetableImportViewModel @Inject constructor(
         val metadata = webParser.decodeMetadataPayload(rawJsResult)
         if (metadata.schoolTerm.isNotBlank()) {
             detectedTerm.value = metadata.schoolTerm
+        }
+        if (metadata.currentWeek in SemesterWeekCalculator.MIN_WEEKS..SemesterWeekCalculator.MAX_WEEKS) {
+            detectedCurrentWeek.value = metadata.currentWeek
         }
         val action = coordinator.decide(metadata)
         when (action) {
@@ -106,6 +114,9 @@ class WebTimetableImportViewModel @Inject constructor(
         val metadata = webParser.decodeMetadataPayload(rawJsResult)
         if (metadata.schoolTerm.isNotBlank()) {
             detectedTerm.value = metadata.schoolTerm
+        }
+        if (metadata.currentWeek in SemesterWeekCalculator.MIN_WEEKS..SemesterWeekCalculator.MAX_WEEKS) {
+            detectedCurrentWeek.value = metadata.currentWeek
         }
         return metadata
     }
@@ -178,7 +189,8 @@ class WebTimetableImportViewModel @Inject constructor(
             busy.value = true
             error.value = null
             try {
-                when (val parsed = webParser.parseCurrentPagePayload(rawJsResult, term, campusCode)) {
+                val weekHint = detectedCurrentWeek.value.takeIf { it > 0 }
+                when (val parsed = webParser.parseCurrentPagePayload(rawJsResult, term, campusCode, weekHint)) {
                     is WebTimetableParseResult.Failed -> {
                         if (!preserveSelection) {
                             phase.value = WebImportPhase.BROWSING
@@ -214,7 +226,10 @@ class WebTimetableImportViewModel @Inject constructor(
                                     mode.value = ImportWriteMode.CREATE
                                     targetId.value = null
                                     targetInfo.value = null
-                                    applySemester.value = loaded.semesterName != null
+                                    applySemester.value = true
+                                    semesterStartDate.value = loaded.semesterStartDate
+                                        ?: SemesterWeekCalculator.mondayOfWeek(LocalDate.now()).toString()
+                                    semesterTotalWeeks.value = loaded.semesterTotalWeeks
                                     applyTimeSlots.value = loaded.timeSlotCount > 0
                                     applyDisplayConfig.value = false
                                 } else if (mode.value != ImportWriteMode.APPEND) {
@@ -279,6 +294,20 @@ class WebTimetableImportViewModel @Inject constructor(
         }
     }
 
+    fun setSemesterStartDate(date: String) {
+        semesterStartDate.value = date
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
+    fun setCurrentWeek(week: Int) {
+        semesterStartDate.value = SemesterWeekCalculator.startDateForCurrentWeek(week, LocalDate.now()).toString()
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
     fun toggleRow(rowKey: String) {
         selectedKeys.value = selectedKeys.value.let { current ->
             if (rowKey in current) current - rowKey else current + rowKey
@@ -317,6 +346,8 @@ class WebTimetableImportViewModel @Inject constructor(
                 applyTimeSlots = applyTimeSlots.value,
                 applyDisplayConfig = false,
                 force = force,
+                semesterStartDateOverride = semesterStartDate.value.takeIf { applySemester.value && it.isNotBlank() },
+                semesterTotalWeeksOverride = semesterTotalWeeks.value.takeIf { applySemester.value },
             )
             runCatching {
                 val result = transfer.commit(token = current.token, options = options)
@@ -357,6 +388,9 @@ class WebTimetableImportViewModel @Inject constructor(
         selectedKeys.value = emptySet()
         warnings.value = emptyList()
         detectedTerm.value = null
+        detectedCurrentWeek.value = 0
+        semesterStartDate.value = ""
+        semesterTotalWeeks.value = SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS
         selectedCampusCode.value = null
         detectedCampus.value = null
         isMixedCampus.value = false

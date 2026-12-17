@@ -24,8 +24,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.gfs.iyango.core.designsystem.component.GlassOverlayHeader
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
+import com.gfs.iyango.feature.main.importexport.SemesterWeekAdjuster
+import java.time.LocalDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,8 +66,11 @@ fun WeekPickerSheet(
     onOpenSchool: () -> Unit = {},
     scheduleState: ScheduleUiState? = null,
     onRetry: () -> Unit = {},
+    onUpdateStartDate: ((String) -> Unit)? = null,
+    onUpdateCurrentWeek: ((Int) -> Unit)? = null,
 ) {
     if (!LocalMainTabActive.current) return
+    var showAdjustWeek1 by remember { mutableStateOf(false) }
     LiquidModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -86,11 +96,36 @@ fun WeekPickerSheet(
                 Text("正在准备周次…", style = MaterialTheme.typography.bodyMedium)
             }
             if (data != null) {
+                val canAdjustWeek1 = onUpdateStartDate != null &&
+                    onUpdateCurrentWeek != null &&
+                    !data.readOnly &&
+                    termBrowsing.selected == null
                 Text(data.semesterName ?: "当前课表", style = MaterialTheme.typography.titleSmall)
-                TextButton(
-                    onClick = onBackToCurrentWeek,
-                    enabled = data.currentWeek in 1..data.totalWeeks,
-                ) { Text("回到本周") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onBackToCurrentWeek,
+                        enabled = data.currentWeek in 1..data.totalWeeks,
+                    ) { Text("回到本周") }
+                    if (canAdjustWeek1) {
+                        TextButton(onClick = { showAdjustWeek1 = !showAdjustWeek1 }) {
+                            Text(if (showAdjustWeek1) "收起调整" else "调整第 1 周")
+                        }
+                    }
+                }
+                if (canAdjustWeek1 && showAdjustWeek1) {
+                    val startDateIso = (data.semester?.startDate
+                        ?: SemesterWeekCalculator.mondayOfWeek(LocalDate.now())).toString()
+                    SemesterWeekAdjuster(
+                        startDate = startDateIso,
+                        totalWeeks = data.totalWeeks,
+                        onStartDateChange = onUpdateStartDate,
+                        onCurrentWeekChange = onUpdateCurrentWeek,
+                    )
+                }
                 WeekPicker(data = data, onPick = onPick, scrollable = false)
             } else if (!termBrowsing.loading) {
                 Text(

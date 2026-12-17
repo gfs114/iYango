@@ -23,7 +23,11 @@ internal enum class SchoolLoginEntry(val title: String) { OTHER("登录其他账
 internal sealed interface AccountProblem {
     val message: String
     data class Action(override val message: String) : AccountProblem
-    data class Login(override val message: String, val rejectedCredentials: Boolean = false) : AccountProblem
+    data class Login(
+        override val message: String,
+        val rejectedCredentials: Boolean = false,
+        val suggestWebLogin: Boolean = false,
+    ) : AccountProblem
     data class Restore(val connectionId: String, override val message: String) : AccountProblem
 }
 
@@ -142,6 +146,10 @@ class SchoolAccountViewModel @Inject constructor(
                     message.value = null
                     error.value = AccountProblem.Login(result.message, rejectedCredentials = true)
                 }
+                is SchoolLoginResult.RequiresWebLogin -> {
+                    message.value = null
+                    error.value = AccountProblem.Login(result.message, suggestWebLogin = true)
+                }
                 is SchoolLoginResult.Failed -> {
                     message.value = null
                     error.value = AccountProblem.Login(result.message)
@@ -185,6 +193,10 @@ class SchoolAccountViewModel @Inject constructor(
                     silentPostLoginSync()
                 }
                 is SchoolLoginResult.Rejected -> {
+                    message.value = null
+                    error.value = AccountProblem.Restore(connectionId, result.message)
+                }
+                is SchoolLoginResult.RequiresWebLogin -> {
                     message.value = null
                     error.value = AccountProblem.Restore(connectionId, result.message)
                 }

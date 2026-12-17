@@ -1,5 +1,6 @@
 package com.gfs.iyango.data.school.ygu
 
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -33,6 +34,11 @@ internal object YguHttpMetadata {
             val sourceWeek = queryParam(pageUrl, "zc")
             val labels = fieldValue(form, "xsfMapListJsonStr")
             val options = optionValues(form, "xnxq01id")
+            val detectedWeek = SemesterWeekCalculator.extractCurrentWeekFromSchoolHtml(
+                html = html,
+                selectedZc = week,
+                urlZc = sourceWeek,
+            ) ?: 0
             val metadata = YguTimetableMetadata(
                 status = "timetable",
                 source = pageUrl,
@@ -43,6 +49,7 @@ internal object YguHttpMetadata {
                 semesterLabels = options.toMap(),
                 labels = labels,
                 navigateUrl = navigateUrl(term, template, labels),
+                currentWeek = detectedWeek,
             )
             unique["$term|$template|${if (metadata.allWeeks) "1" else "0"}"] = metadata
         }

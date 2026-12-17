@@ -348,6 +348,7 @@ internal class YguClassroomClient {
 
     private fun isLoginDestination(url: String): Boolean {
         val input = url.trim()
+        if (YguSession.isAuthLoginDestination(input)) return true
         if (input == "/jsxsd/" || input == "/jsxsd" || input.startsWith("/jsxsd/xk/LoginToXk") ||
             input == YguConfig.ORIGIN + "/jsxsd/" || input == YguConfig.ORIGIN + "/jsxsd"
         ) {

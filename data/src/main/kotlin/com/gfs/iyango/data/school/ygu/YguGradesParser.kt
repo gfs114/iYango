@@ -38,6 +38,9 @@ internal object YguGradesParser {
         if (html.isEmpty() || html.length > MAX_HTML_LENGTH || count(html, "<") > 50_000) {
             return invalid()
         }
+        if (YguSession.isLoginPage(html)) {
+            return result(YguGradesStatus.LOGIN, "登录状态已失效，请返回教务登录后重试")
+        }
         val visibleHtml = SCRIPT_STYLE.replace(html, "")
         if (TOKEN.findAll(visibleHtml).take(50_000).count() >= 50_000) return invalid()
         val root = YguHtml.parse(visibleHtml)

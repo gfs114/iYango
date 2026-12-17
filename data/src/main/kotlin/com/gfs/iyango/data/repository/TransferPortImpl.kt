@@ -273,6 +273,8 @@ class RoomScheduleTransferPort @Inject constructor(
             applySemester = options.applySemester,
             applyTimeSlots = options.applyTimeSlots,
             applyDisplayConfig = options.applyDisplayConfig,
+            semesterStartDateOverride = options.semesterStartDateOverride,
+            semesterTotalWeeksOverride = options.semesterTotalWeeksOverride,
         )
         val issues = result.issues.toMutableList()
         if (result.displayConfig != null && options.applyDisplayConfig) {
@@ -321,5 +323,7 @@ class RoomScheduleTransferPort @Inject constructor(
             )
         },
         hasDisplayConfig = displayConfig != null,
+        semesterStartDate = document.semester?.startDate,
+        semesterTotalWeeks = document.semester?.totalWeeks ?: 20,
     )
 }

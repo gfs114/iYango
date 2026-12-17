@@ -52,7 +52,9 @@ import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.domain.SchoolSyncArrangement
 import com.gfs.iyango.core.domain.SchoolSyncGroup
 import com.gfs.iyango.core.domain.SchoolSyncPreview
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.model.SchoolCourseData
+import com.gfs.iyango.feature.main.importexport.SemesterWeekAdjuster
 import com.gfs.iyango.core.model.WeekType
 import java.time.Instant
 import java.time.LocalDate
@@ -211,7 +213,9 @@ fun SchoolTimetableSyncScreen(
                     SemesterDraftCard(
                         startDate = startDate,
                         totalWeeks = totalWeeks,
+                        autoDetectedWeek = ready.detectedCurrentWeek,
                         onStartDateChange = viewModel::setStartDate,
+                        onCurrentWeekChange = viewModel::setCurrentWeek,
                         onTotalWeeksChange = viewModel::setTotalWeeks,
                         onPickDate = { showDatePicker = true },
                         enabled = !committing,
@@ -358,13 +362,23 @@ private fun PreviewSummaryCard(preview: SchoolSyncPreview) {
 private fun SemesterDraftCard(
     startDate: String,
     totalWeeks: String,
+    autoDetectedWeek: Int = 0,
     onStartDateChange: (String) -> Unit,
+    onCurrentWeekChange: (Int) -> Unit = {},
     onTotalWeeksChange: (String) -> Unit,
     onPickDate: () -> Unit,
     enabled: Boolean,
 ) {
     SectionCard(title = "开学日期与总周数") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SemesterWeekAdjuster(
+                startDate = startDate,
+                totalWeeks = totalWeeks.toIntOrNull() ?: SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS,
+                onStartDateChange = onStartDateChange,
+                onCurrentWeekChange = onCurrentWeekChange,
+                enabled = enabled,
+                autoDetectedWeek = autoDetectedWeek,
+            )
             LiquidOutlinedTextField(
                 value = startDate,
                 onValueChange = onStartDateChange,

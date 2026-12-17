@@ -79,5 +79,8 @@ sealed interface SchoolLoginResult {
     /** 学校明确拒绝凭据；可提示改用网页登录。 */
     data class Rejected(val message: String) : SchoolLoginResult
 
+    /** 学校统一身份认证要求人工安全验证（滑块/验证码/动态码等），应改用受控官方网页登录。 */
+    data class RequiresWebLogin(val message: String) : SchoolLoginResult
+
     data class Failed(val message: String) : SchoolLoginResult
 }

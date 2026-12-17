@@ -717,10 +717,17 @@ private fun createHardenedYguExamWebView(
                 request: WebResourceRequest,
             ): Boolean {
                 val targetUrl = request.url?.toString().orEmpty()
+                if (request.isForMainFrame) {
+                    val upgraded = YguWebNavigationPolicy.upgradeJwglHttpCallback(targetUrl)
+                    if (upgraded != null) {
+                        view.loadUrl(upgraded)
+                        return true
+                    }
+                }
                 val allowed = if (request.isForMainFrame) {
-                    YguWebNavigationPolicy.allowsNavigation(targetUrl)
+                    YguWebNavigationPolicy.allowsBrowserNavigation(targetUrl)
                 } else {
-                    YguWebNavigationPolicy.allowsSubframeNavigation(targetUrl)
+                    YguWebNavigationPolicy.allowsBrowserSubframeNavigation(targetUrl)
                 }
                 if (!allowed) {
                     if (request.isForMainFrame) {
@@ -734,9 +741,17 @@ private fun createHardenedYguExamWebView(
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 onNavigationStarted()
                 onCanGoBackChanged(view.canGoBack())
-                if (url != null && url != "about:blank" && !YguWebNavigationPolicy.allowsNavigation(url)) {
-                    view.stopLoading()
-                    onNavigationBlocked()
+                if (url != null && url != "about:blank") {
+                    val upgraded = YguWebNavigationPolicy.upgradeJwglHttpCallback(url)
+                    if (upgraded != null) {
+                        view.stopLoading()
+                        view.loadUrl(upgraded)
+                        return
+                    }
+                    if (!YguWebNavigationPolicy.allowsBrowserNavigation(url)) {
+                        view.stopLoading()
+                        onNavigationBlocked()
+                    }
                 }
             }
 

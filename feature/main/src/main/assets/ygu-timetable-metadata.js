@@ -2,10 +2,31 @@
   'use strict';
   const origin = 'https://jwgl.ygu.edu.cn';
   const endpoint = '/jsxsd/xskb/xskb_list.do';
-  const result = {status:'unknown',source:location.href,navigateUrl:'',schoolTerm:'',templateId:'',allWeeks:false,semesters:[]};
+  const result = {status:'unknown',source:location.href,navigateUrl:'',schoolTerm:'',templateId:'',allWeeks:false,semesters:[],currentWeek:0};
   const candidates = [];
   const visited = new Set();
-  let documents = 0, frames = 0, login = false, home = false, limited = false;
+  let documents = 0, frames = 0, login = false, home = false, limited = false, detectedWeek = 0;
+  const parseWeekNum = raw => {
+    if (typeof raw !== 'string') return 0;
+    const n = Number.parseInt(raw.trim(), 10);
+    return Number.isInteger(n) && n >= 1 && n <= 30 ? n : 0;
+  };
+  const detectWeekFromDoc = doc => {
+    for (const id of ['li_showWeek', 'dqzc', 'curWeek', 'zc_show', 'showWeek']) {
+      const el = doc.getElementById(id);
+      if (!el) continue;
+      const m = /第?\s*(\d{1,2})\s*周?/.exec((el.textContent || '').trim());
+      const n = m ? parseWeekNum(m[1]) : 0;
+      if (n > 0) return n;
+    }
+    const snippet = (doc.body?.innerText || '').slice(0, 2048);
+    const headerMatch = /(?:当前(?:教学)?周[次]?|本周)\s*[：:为是]?\s*第?\s*(\d{1,2})\s*(?:教学)?周|第\s*(\d{1,2})\s*教学周/.exec(snippet);
+    if (headerMatch) {
+      const n = parseWeekNum(headerMatch[1] || headerMatch[2] || '');
+      if (n > 0) return n;
+    }
+    return 0;
+  };
   const safeUrl = value => {
     try {
       const url = new URL(value);
@@ -31,6 +52,7 @@
     if(doc.querySelector('input[type="password"]')||
       /用户没有登录|请重新登录/.test((doc.body?.innerText||'').slice(0,2048)))login=true;
     if(/^\/jsxsd\/framework\/xsMainV(?:_new)?\.htmlx$/.test(new URL(source).pathname))home=true;
+    if(detectedWeek===0)detectedWeek=detectWeekFromDoc(doc);
     const forms=doc.querySelectorAll('form');
     if(forms.length>64){limited=true;return;}
     for(const form of forms){
@@ -57,6 +79,9 @@
       const week=value('zc');
       const sourceWeek=new URL(source).searchParams.get('zc');
       const allWeeks=week===''&&(sourceWeek===null||sourceWeek==='');
+      const formWeek=(sourceWeek===null||sourceWeek==='')?parseWeekNum(week):0;
+      const currentWeek=formWeek||detectedWeek;
+      if(detectedWeek===0&&formWeek>0)detectedWeek=formWeek;
       url.search='';
       url.hash='';
       url.searchParams.set('viweType','0');
@@ -67,7 +92,7 @@
       url.searchParams.set('xnxq01id',term);
       url.searchParams.set('zc','');
       url.searchParams.set('kbjcmsid',template);
-      candidates.push({status:'timetable',source,navigateUrl:url.href,schoolTerm:term,templateId:template,allWeeks,semesters});
+      candidates.push({status:'timetable',source,navigateUrl:url.href,schoolTerm:term,templateId:template,allWeeks,semesters,currentWeek});
     }
     const children=doc.querySelectorAll('iframe,frame');
     for(const frame of children){
@@ -82,6 +107,7 @@
   for(const candidate of candidates)unique.set(candidate.schoolTerm+'|'+candidate.templateId+'|'+candidate.allWeeks,candidate);
   if(unique.size>1){result.status='multiple';return JSON.stringify(result);}
   if(unique.size===1)return JSON.stringify([...unique.values()][0]);
+  result.currentWeek=detectedWeek;
   if(login)result.status='login';else if(home)result.status='home';
   else if(document.readyState==='loading')result.status='loading';
   return JSON.stringify(result);

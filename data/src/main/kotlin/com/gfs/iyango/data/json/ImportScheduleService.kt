@@ -3,6 +3,7 @@ package com.gfs.iyango.data.json
 import androidx.room.withTransaction
 import com.gfs.iyango.core.domain.ImportWriteMode
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.model.Course
 import com.gfs.iyango.core.model.CourseValidator
 import com.gfs.iyango.core.model.ScheduleDisplaySettings
@@ -241,6 +242,8 @@ class ImportScheduleService @Inject constructor(
         applySemester: Boolean = true,
         applyTimeSlots: Boolean = true,
         applyDisplayConfig: Boolean = true,
+        semesterStartDateOverride: String? = null,
+        semesterTotalWeeksOverride: Int? = null,
     ): ImportCommitResult {
         val resolvedMode = mode ?: if (replace) ImportWriteMode.REPLACE else ImportWriteMode.CREATE
         if (resolvedMode != ImportWriteMode.CREATE) {
@@ -254,6 +257,12 @@ class ImportScheduleService @Inject constructor(
         if (problems.isNotEmpty()) {
             throw IllegalArgumentException("导入文件存在无法处理的问题：\n" + problems.joinToString("\n"))
         }
+        val effectiveSemester = resolveEffectiveSemester(
+            preview = preview,
+            rows = rows,
+            startDateOverride = semesterStartDateOverride,
+            totalWeeksOverride = semesterTotalWeeksOverride,
+        )
         val committedIssues = mutableListOf<String>()
         if (preview.document.displayConfig.isNotBlank() && preview.displayConfig == null) {
             committedIssues += "文件显示配置无法解析，已保留本机设置"
@@ -261,20 +270,50 @@ class ImportScheduleService @Inject constructor(
         val result = db.withTransaction {
             when (resolvedMode) {
                 ImportWriteMode.CREATE -> commitCreate(
-                    preview, rows, applySemester, applyTimeSlots, committedIssues,
+                    preview, rows, applySemester, effectiveSemester, applyTimeSlots, committedIssues,
                 )
                 ImportWriteMode.APPEND -> commitAppend(
                     preview, rows, checkNotNull(targetTimetableId),
-                    applySemester, applyTimeSlots, committedIssues,
+                    applySemester, effectiveSemester, applyTimeSlots, committedIssues,
                 )
                 ImportWriteMode.REPLACE -> commitReplace(
                     preview, rows, checkNotNull(targetTimetableId),
-                    applySemester, applyTimeSlots, committedIssues,
+                    applySemester, effectiveSemester, applyTimeSlots, committedIssues,
                 )
             }
         }
         return result.copy(
             displayConfig = preview.displayConfig.takeIf { applyDisplayConfig },
+        )
+    }
+
+    private fun resolveEffectiveSemester(
+        preview: ImportPreview,
+        rows: List<ImportRow>,
+        startDateOverride: String?,
+        totalWeeksOverride: Int?,
+    ): ScheduleJsonSemester? {
+        val base = preview.document.semester
+        val trimmedDate = startDateOverride?.trim()?.takeIf { it.isNotEmpty() }
+        val clampedWeeks = totalWeeksOverride?.coerceIn(
+            SemesterWeekCalculator.MIN_WEEKS,
+            SemesterWeekCalculator.MAX_WEEKS,
+        )
+        if (base != null) {
+            return base.copy(
+                startDate = trimmedDate ?: base.startDate,
+                totalWeeks = clampedWeeks ?: base.totalWeeks,
+            )
+        }
+        if (trimmedDate == null) return null
+        val maxEndWeek = rows.maxOfOrNull { it.course.endWeek } ?: SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS
+        val fallbackWeeks = maxOf(SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS, maxEndWeek)
+            .coerceIn(SemesterWeekCalculator.MIN_WEEKS, SemesterWeekCalculator.MAX_WEEKS)
+        return ScheduleJsonSemester(
+            name = "导入学期",
+            startDate = trimmedDate,
+            totalWeeks = clampedWeeks ?: fallbackWeeks,
+            isCurrent = true,
         )
     }
 
@@ -325,6 +364,7 @@ class ImportScheduleService @Inject constructor(
         preview: ImportPreview,
         rows: List<ImportRow>,
         applySemester: Boolean,
+        effectiveSemester: ScheduleJsonSemester?,
         applyTimeSlots: Boolean,
         issues: MutableList<String>,
     ): ImportCommitResult {
@@ -348,7 +388,7 @@ class ImportScheduleService @Inject constructor(
             db.timetableDao().setCurrent(timetableId)
         }
         if (applySemester) {
-            applySemester(timetableId, preview.document.semester, issues, replaceExisting = false)
+            applySemester(timetableId, effectiveSemester, issues, replaceExisting = false)
         } else if (preview.document.semester != null) {
             issues += "未采用文件学期，课表暂无学期"
         }
@@ -379,6 +419,7 @@ class ImportScheduleService @Inject constructor(
         rows: List<ImportRow>,
         targetTimetableId: Long,
         applySemester: Boolean,
+        effectiveSemester: ScheduleJsonSemester?,
         applyTimeSlots: Boolean,
         issues: MutableList<String>,
     ): ImportCommitResult {
@@ -392,7 +433,7 @@ class ImportScheduleService @Inject constructor(
             existingSemester != null ->
                 issues += "目标课表已有学期「${existingSemester.name}」，已保留本机学期"
             applySemester ->
-                applySemester(targetTimetableId, preview.document.semester, issues, replaceExisting = false)
+                applySemester(targetTimetableId, effectiveSemester, issues, replaceExisting = false)
         }
         val existingSlots = db.timeSlotDao().getByTimetable(targetTimetableId)
         when {
@@ -425,6 +466,7 @@ class ImportScheduleService @Inject constructor(
         rows: List<ImportRow>,
         targetTimetableId: Long,
         applySemester: Boolean,
+        effectiveSemester: ScheduleJsonSemester?,
         applyTimeSlots: Boolean,
         issues: MutableList<String>,
     ): ImportCommitResult {
@@ -434,7 +476,7 @@ class ImportScheduleService @Inject constructor(
             throw IllegalStateException("学校绑定课表不支持文件替换：${target.name}")
         }
         if (applySemester) {
-            applySemester(targetTimetableId, preview.document.semester, issues, replaceExisting = true)
+            applySemester(targetTimetableId, effectiveSemester, issues, replaceExisting = true)
         } else {
             issues += "已保留本机学期（未采用文件学期）"
         }

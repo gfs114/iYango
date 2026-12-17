@@ -62,6 +62,8 @@ enum class ImportWriteMode {
  *   必须由用户在预览中显式确认。
  * @property applyDisplayConfig 是否采用文件显示配置（写入该课表的覆盖配置）。
  * @property force 重复文件二次确认后传 true。
+ * @property semesterStartDateOverride 用户在导入预览中手动确认或调整的第 1 周开始日期（yyyy-MM-dd）；null 表示沿用文件原值。
+ * @property semesterTotalWeeksOverride 用户在导入预览中确认的总周数（1..30）；null 表示沿用文件原值。
  */
 data class ScheduleImportOptions(
     val mode: ImportWriteMode,
@@ -71,6 +73,8 @@ data class ScheduleImportOptions(
     val applyTimeSlots: Boolean = true,
     val applyDisplayConfig: Boolean = true,
     val force: Boolean = false,
+    val semesterStartDateOverride: String? = null,
+    val semesterTotalWeeksOverride: Int? = null,
 )
 
 /** 导出结果。 */
@@ -105,6 +109,10 @@ data class ScheduleImportPreview(
     val items: List<ScheduleImportItem> = emptyList(),
     /** 文件是否携带可解析的显示配置。 */
     val hasDisplayConfig: Boolean = false,
+    /** 文件携带的学期第 1 周开始日期（yyyy-MM-dd）；未携带为 null。 */
+    val semesterStartDate: String? = null,
+    /** 文件携带的学期总周数；未携带默认 20。 */
+    val semesterTotalWeeks: Int = SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS,
 )
 
 /**

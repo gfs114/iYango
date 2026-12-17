@@ -15,6 +15,7 @@ import com.gfs.iyango.core.model.SchoolLoginResult
 import com.gfs.iyango.core.model.SchoolProfile
 import com.gfs.iyango.data.db.IYangoDatabase
 import com.gfs.iyango.data.db.SchoolConnectionEntity
+import com.gfs.iyango.data.school.ygu.YguCookieJar
 import com.gfs.iyango.data.school.ygu.YguDirectLogin
 import com.gfs.iyango.data.school.ygu.YguLoginOutcome
 import com.gfs.iyango.data.school.ygu.YguProfile
@@ -145,16 +146,16 @@ class RoomSchoolAuthRepository @Inject constructor(
         if (outcome !is YguLoginOutcome.Success) {
             val message = when (outcome) {
                 is YguLoginOutcome.Rejected -> outcome.message
+                is YguLoginOutcome.RequiresWebLogin -> outcome.message
                 is YguLoginOutcome.Failed -> outcome.message
-                else -> "登录失败，请稍后重试"
             }
             if (existing != null) {
                 recordManualFailure(existing, message)
             }
-            return if (outcome is YguLoginOutcome.Rejected) {
-                SchoolLoginResult.Rejected(message)
-            } else {
-                SchoolLoginResult.Failed(message)
+            return when (outcome) {
+                is YguLoginOutcome.Rejected -> SchoolLoginResult.Rejected(message)
+                is YguLoginOutcome.RequiresWebLogin -> SchoolLoginResult.RequiresWebLogin(message)
+                is YguLoginOutcome.Failed -> SchoolLoginResult.Failed(message)
             }
         }
 
@@ -198,6 +199,88 @@ class RoomSchoolAuthRepository @Inject constructor(
             )
             db.schoolConnectionDao().upsert(entity)
             // 激活与去激活同事务：进程任意时刻至多一个 ACTIVE 账号。
+            db.schoolConnectionDao().deactivateOthers(connectionId)
+        }
+        val resolvedLoginSubject = entity.accountSubject.ifEmpty { entity.id }
+        creditProgressRepository.migrateAccountIdentity(
+            fromAccountKey = connectionId,
+            toAccountKey = resolvedLoginSubject,
+            schoolId = "YGU",
+        )
+        refreshCoordinator.onSessionChanged()
+        return SchoolLoginResult.Success(entity.toModel())
+    }
+
+    override suspend fun loginWithCookie(
+        cookieHeader: String,
+        accountHint: String,
+    ): SchoolLoginResult = loginMutex.withLock {
+        loginWithCookieLocked(cookieHeader, accountHint)
+    }
+
+    private suspend fun loginWithCookieLocked(
+        cookieHeader: String,
+        accountHint: String,
+    ): SchoolLoginResult {
+        val jar = YguCookieJar()
+        if (jar.importHeader(cookieHeader).isNotEmpty() || !jar.has("bzb_jsxsd")) {
+            return SchoolLoginResult.Failed("未获取到教务会话，请完成登录后重试")
+        }
+        val verifiedCookie = when (val state = verifySession(jar.header())) {
+            is YguSessionState.Active -> state.cookieHeader
+            YguSessionState.Expired -> return SchoolLoginResult.Failed("教务会话未生效，请完成登录后重试")
+            is YguSessionState.Failed -> return SchoolLoginResult.Failed(state.message)
+        }
+        val profileRead = fetchProfileRead(verifiedCookie)
+        if (profileRead.expired) {
+            return SchoolLoginResult.Failed(profileRead.message.ifEmpty { "登录状态已失效，请重新登录" })
+        }
+        val profile = profileRead.profile
+        val normalized = YguDirectLogin.normalizeHalfWidth(
+            profile.studentId.ifBlank { accountHint }.trim(),
+        )
+        if (normalized.isEmpty()) {
+            return SchoolLoginResult.Failed("未能读取学号信息，请重试")
+        }
+        val connectionId = connectionIdOf(normalized)
+        val existing = db.schoolConnectionDao().getById(connectionId)
+        val existingCredential = credentialStore.read(connectionId)
+        val preservedPassword = existingCredential?.password.orEmpty()
+        val preserveRemember = existing?.rememberPassword == true && preservedPassword.isNotEmpty()
+        val subject = profile.studentId.ifEmpty { normalized }
+        val now = clock.millis()
+        val revision = (existing?.sessionRevision ?: 0) + 1
+        val finalCookie = profileRead.cookieHeader.ifEmpty { verifiedCookie }
+        val entity = SchoolConnectionEntity(
+            id = connectionId,
+            schoolId = "YGU",
+            accountSubject = subject,
+            maskedAccount = maskAccount(normalized),
+            sessionRevision = revision,
+            status = SchoolConnectionStatus.ACTIVE,
+            credentialRef = connectionId,
+            rememberPassword = preserveRemember,
+            createdAt = existing?.createdAt ?: now,
+            lastLoginAt = now,
+            lastError = "",
+            displayName = profile.name.ifEmpty { existing?.displayName.orEmpty() },
+            studentNo = profile.studentId.ifEmpty { existing?.studentNo.orEmpty() },
+            college = existing?.college.orEmpty(),
+            major = existing?.major.orEmpty(),
+            className = profile.className.ifEmpty { existing?.className.orEmpty() },
+            gender = existing?.gender.orEmpty(),
+            avatarUrl = existing?.avatarUrl.orEmpty(),
+        )
+        db.withTransaction {
+            credentialStore.write(
+                connectionId,
+                SchoolCredential(
+                    account = normalized,
+                    password = if (preserveRemember) preservedPassword else "",
+                    cookieHeader = finalCookie,
+                ),
+            )
+            db.schoolConnectionDao().upsert(entity)
             db.schoolConnectionDao().deactivateOthers(connectionId)
         }
         val resolvedLoginSubject = entity.accountSubject.ifEmpty { entity.id }

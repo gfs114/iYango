@@ -46,6 +46,15 @@ interface SchoolAuthPort {
      */
     suspend fun login(account: String, password: String, rememberPassword: Boolean): SchoolLoginResult
 
+    /**
+     * 受控官方网页登录会话交接。
+     *
+     * 调用方仅在确认目标页已进入官方教务域后读取会话 Cookie 并立刻清理 WebView；
+     * 实现方必须向学校服务端校验会话与个人资料后才可激活连接。
+     */
+    suspend fun loginWithCookie(cookieHeader: String, accountHint: String = ""): SchoolLoginResult =
+        SchoolLoginResult.Failed("当前环境不支持网页登录")
+
     /** 用已保存会话恢复连接；失败标记 EXPIRED，不无限重试。 */
     suspend fun restoreSession(connectionId: String): SchoolLoginResult
 

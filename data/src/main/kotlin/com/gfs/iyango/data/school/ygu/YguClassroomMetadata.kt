@@ -50,6 +50,12 @@ internal object YguClassroomMetadata {
         if (html.isEmpty() || html.length > MAX_HTML_LENGTH) {
             return unsupported()
         }
+        if (YguSession.isLoginPage(html)) {
+            return YguClassroomMetadataResult(
+                status = YguClassroomMetadataStatus.LOGIN,
+                message = "登录状态已失效，请返回教务登录后重试",
+            )
+        }
         val visible = COMMENT.replace(STYLE.replace(SCRIPT.replace(html, ""), ""), "")
         if (TOKEN.findAll(visible).take(50_000).count() >= 50_000) {
             return unsupported()

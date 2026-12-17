@@ -75,6 +75,7 @@ import com.gfs.iyango.core.domain.QrEncodeResult
 import com.gfs.iyango.core.domain.ScheduleImportItem
 import com.gfs.iyango.core.domain.ScheduleImportPreview
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.model.Timetable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,6 +110,8 @@ fun ImportExportScreen(
     val targetInfo by viewModel.targetInfo.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
     val applySemester by viewModel.applySemester.collectAsStateWithLifecycle()
+    val semesterStartDate by viewModel.semesterStartDate.collectAsStateWithLifecycle()
+    val semesterTotalWeeks by viewModel.semesterTotalWeeks.collectAsStateWithLifecycle()
     val applyTimeSlots by viewModel.applyTimeSlots.collectAsStateWithLifecycle()
     val applyDisplayConfig by viewModel.applyDisplayConfig.collectAsStateWithLifecycle()
     val localTimetables by viewModel.localTimetables.collectAsStateWithLifecycle()
@@ -376,6 +379,10 @@ fun ImportExportScreen(
                             onApplySemester = { viewModel.applySemester.value = it },
                             onApplyTimeSlots = { viewModel.applyTimeSlots.value = it },
                             onApplyDisplayConfig = { viewModel.applyDisplayConfig.value = it },
+                            semesterStartDate = semesterStartDate,
+                            semesterTotalWeeks = semesterTotalWeeks,
+                            onSemesterStartDateChange = viewModel::setSemesterStartDate,
+                            onCurrentWeekChange = viewModel::setCurrentWeek,
                             onConfirm = { viewModel.commit() },
                             onCancel = viewModel::dismissPreview,
                         )
@@ -572,6 +579,11 @@ internal fun ImportPreviewArea(
     onApplySemester: (Boolean) -> Unit,
     onApplyTimeSlots: (Boolean) -> Unit,
     onApplyDisplayConfig: (Boolean) -> Unit,
+    semesterStartDate: String? = null,
+    semesterTotalWeeks: Int = SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS,
+    autoDetectedWeek: Int = 0,
+    onSemesterStartDateChange: ((String) -> Unit)? = null,
+    onCurrentWeekChange: ((Int) -> Unit)? = null,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -583,6 +595,12 @@ internal fun ImportPreviewArea(
     val localTables = localTimetables.filter { it.source == "LOCAL" }
     val partialReplace = mode == ImportWriteMode.REPLACE && selectedCount != preview.items.size
     val targetUsable = targetInfo?.isLocal == true
+    val semesterForcedByAppend =
+        mode == ImportWriteMode.APPEND && targetInfo?.semesterName != null
+    val showWeekAdjuster = onSemesterStartDateChange != null &&
+        onCurrentWeekChange != null &&
+        !semesterForcedByAppend &&
+        (applySemester || (mode != ImportWriteMode.APPEND && preview.semesterName == null))
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -591,6 +609,15 @@ internal fun ImportPreviewArea(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
         )
+        if (showWeekAdjuster) {
+            SemesterWeekAdjuster(
+                startDate = semesterStartDate.orEmpty(),
+                totalWeeks = semesterTotalWeeks,
+                onStartDateChange = onSemesterStartDateChange,
+                onCurrentWeekChange = onCurrentWeekChange,
+                autoDetectedWeek = autoDetectedWeek,
+            )
+        }
         if (preview.issueCount > 0) {
             Text(
                 text = if (showIssues) "收起解析提示（${preview.issueCount}）" else "解析提示（${preview.issueCount}）",
@@ -721,8 +748,6 @@ internal fun ImportPreviewArea(
             )
         }
 
-        val semesterForcedByAppend =
-            mode == ImportWriteMode.APPEND && targetInfo?.semesterName != null
         if (preview.semesterName != null) {
             CheckRow(
                 checked = applySemester && !semesterForcedByAppend,

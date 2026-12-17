@@ -55,6 +55,7 @@ internal object ParallelWindowEmbedding {
         "timetablecompare",
         "webimport",
         "webexamimport",
+        "schoolweblogin",
     )
 
     /** 判定二级路由在大屏平行视界下是否必须全屏展开。 */

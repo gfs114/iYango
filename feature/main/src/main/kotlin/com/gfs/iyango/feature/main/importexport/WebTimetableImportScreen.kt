@@ -114,6 +114,7 @@ fun WebTimetableImportScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val warnings by viewModel.warnings.collectAsStateWithLifecycle()
     val detectedTerm by viewModel.detectedTerm.collectAsStateWithLifecycle()
+    val detectedCurrentWeek by viewModel.detectedCurrentWeek.collectAsStateWithLifecycle()
     val selectedCampusCode by viewModel.selectedCampusCode.collectAsStateWithLifecycle()
     val preview by viewModel.preview.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
@@ -121,6 +122,8 @@ fun WebTimetableImportScreen(
     val targetInfo by viewModel.targetInfo.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
     val applySemester by viewModel.applySemester.collectAsStateWithLifecycle()
+    val semesterStartDate by viewModel.semesterStartDate.collectAsStateWithLifecycle()
+    val semesterTotalWeeks by viewModel.semesterTotalWeeks.collectAsStateWithLifecycle()
     val applyTimeSlots by viewModel.applyTimeSlots.collectAsStateWithLifecycle()
     val applyDisplayConfig by viewModel.applyDisplayConfig.collectAsStateWithLifecycle()
     val localTimetables by viewModel.localTimetables.collectAsStateWithLifecycle()
@@ -573,6 +576,11 @@ fun WebTimetableImportScreen(
                             onApplySemester = { viewModel.applySemester.value = it },
                             onApplyTimeSlots = { viewModel.applyTimeSlots.value = it },
                             onApplyDisplayConfig = { viewModel.applyDisplayConfig.value = it },
+                            semesterStartDate = semesterStartDate,
+                            semesterTotalWeeks = semesterTotalWeeks,
+                            autoDetectedWeek = detectedCurrentWeek,
+                            onSemesterStartDateChange = viewModel::setSemesterStartDate,
+                            onCurrentWeekChange = viewModel::setCurrentWeek,
                             onConfirm = { viewModel.commit() },
                             onCancel = viewModel::reopenBrowser,
                         )
@@ -722,10 +730,17 @@ private fun createHardenedYguWebView(
                 request: WebResourceRequest,
             ): Boolean {
                 val targetUrl = request.url?.toString().orEmpty()
+                if (request.isForMainFrame) {
+                    val upgraded = YguWebNavigationPolicy.upgradeJwglHttpCallback(targetUrl)
+                    if (upgraded != null) {
+                        view.loadUrl(upgraded)
+                        return true
+                    }
+                }
                 val allowed = if (request.isForMainFrame) {
-                    YguWebNavigationPolicy.allowsNavigation(targetUrl)
+                    YguWebNavigationPolicy.allowsBrowserNavigation(targetUrl)
                 } else {
-                    YguWebNavigationPolicy.allowsSubframeNavigation(targetUrl)
+                    YguWebNavigationPolicy.allowsBrowserSubframeNavigation(targetUrl)
                 }
                 if (!allowed) {
                     if (request.isForMainFrame) {
@@ -739,9 +754,17 @@ private fun createHardenedYguWebView(
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 onNavigationStarted()
                 onCanGoBackChanged(view.canGoBack())
-                if (url != null && url != "about:blank" && !YguWebNavigationPolicy.allowsNavigation(url)) {
-                    view.stopLoading()
-                    onNavigationBlocked()
+                if (url != null && url != "about:blank") {
+                    val upgraded = YguWebNavigationPolicy.upgradeJwglHttpCallback(url)
+                    if (upgraded != null) {
+                        view.stopLoading()
+                        view.loadUrl(upgraded)
+                        return
+                    }
+                    if (!YguWebNavigationPolicy.allowsBrowserNavigation(url)) {
+                        view.stopLoading()
+                        onNavigationBlocked()
+                    }
                 }
             }
 

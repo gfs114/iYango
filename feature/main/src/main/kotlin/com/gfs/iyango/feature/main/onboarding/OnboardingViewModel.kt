@@ -39,6 +39,7 @@ data class OnboardingUiState(
     val rememberPassword: Boolean = true,
     val submitting: Boolean = false,
     val loginError: String? = null,
+    val suggestWebLogin: Boolean = false,
     val connectedLabel: String? = null,
     val importedTimetableName: String? = null,
     val justLoggedIn: Boolean = false,
@@ -72,6 +73,7 @@ private data class LoginFormSlice(
     val rememberPassword: Boolean,
     val submitting: Boolean,
     val loginError: String?,
+    val suggestWebLogin: Boolean,
 )
 
 private data class RuntimeCheckSlice(
@@ -110,6 +112,7 @@ class OnboardingViewModel @Inject constructor(
     private val rememberPassword = MutableStateFlow(true)
     private val submitting = MutableStateFlow(false)
     private val loginError = MutableStateFlow<String?>(null)
+    private val suggestWebLogin = MutableStateFlow(false)
     private val justLoggedIn = MutableStateFlow(false)
 
     private val notificationsAllowed = MutableStateFlow(readNotificationsAllowed())
@@ -122,13 +125,10 @@ class OnboardingViewModel @Inject constructor(
     private var requestSeq = 0L
 
     private val loginFormFlow = combine(
-        account,
-        password,
-        rememberPassword,
-        submitting,
-        loginError,
-    ) { acc, pwd, remember, busy, error ->
-        LoginFormSlice(acc, pwd, remember, busy, error)
+        combine(account, password, rememberPassword) { acc, pwd, remember -> Triple(acc, pwd, remember) },
+        combine(submitting, loginError, suggestWebLogin) { busy, error, web -> Triple(busy, error, web) },
+    ) { (acc, pwd, remember), (busy, error, web) ->
+        LoginFormSlice(acc, pwd, remember, busy, error, web)
     }
 
     private val runtimeCheckFlow = combine(
@@ -175,6 +175,7 @@ class OnboardingViewModel @Inject constructor(
             rememberPassword = form.rememberPassword,
             submitting = form.submitting,
             loginError = form.loginError,
+            suggestWebLogin = form.suggestWebLogin,
             connectedLabel = label,
             importedTimetableName = persisted.importedTimetableName,
             justLoggedIn = loggedInNow,
@@ -213,12 +214,14 @@ class OnboardingViewModel @Inject constructor(
         if (submitting.value) return
         account.value = value
         loginError.value = null
+        suggestWebLogin.value = false
     }
 
     fun onPasswordChange(value: String) {
         if (submitting.value) return
         password.value = value
         loginError.value = null
+        suggestWebLogin.value = false
     }
 
     fun onRememberPasswordChange(value: Boolean) {
@@ -237,6 +240,7 @@ class OnboardingViewModel @Inject constructor(
         val seq = ++requestSeq
         submitting.value = true
         loginError.value = null
+        suggestWebLogin.value = false
         viewModelScope.launch {
             val result = try {
                 schoolAuth.login(accountValue, passwordValue, rememberPassword.value)
@@ -253,14 +257,21 @@ class OnboardingViewModel @Inject constructor(
                 is SchoolLoginResult.Success -> {
                     account.value = ""
                     loginError.value = null
+                    suggestWebLogin.value = false
                     justLoggedIn.value = true
                     silentPostLoginSync()
                 }
                 is SchoolLoginResult.Rejected -> {
                     loginError.value = result.message
+                    suggestWebLogin.value = false
+                }
+                is SchoolLoginResult.RequiresWebLogin -> {
+                    loginError.value = result.message
+                    suggestWebLogin.value = true
                 }
                 is SchoolLoginResult.Failed -> {
                     loginError.value = result.message
+                    suggestWebLogin.value = false
                 }
             }
         }

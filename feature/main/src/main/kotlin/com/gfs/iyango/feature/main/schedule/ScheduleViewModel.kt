@@ -21,6 +21,7 @@ import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.RefreshOutcome
 import com.gfs.iyango.core.domain.RefreshResource
 import com.gfs.iyango.core.domain.ScheduleDataPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.domain.TimetableComparisonCalculator
 import com.gfs.iyango.core.domain.TimetableComparisonResult
 import com.gfs.iyango.core.domain.TimetableComparisonSource
@@ -754,6 +755,45 @@ class ScheduleViewModel constructor(
             return
         }
         selectWeek(null)
+    }
+
+    /** 快捷调整当前课表的第 1 周开始日期，并自动回到调整后的本周。 */
+    fun updateCurrentSemesterStartDate(startDateIso: String) {
+        if (browsing()) return
+        val parsed = runCatching { LocalDate.parse(startDateIso.trim()) }.getOrNull() ?: return
+        val readyData = (state.value as? ScheduleUiState.Ready)?.data ?: return
+        if (readyData.readOnly || readyData.timetableId <= 0L) return
+        val existing = readyData.semester ?: latestSemester
+        val updated = if (existing != null) {
+            existing.copy(startDate = parsed, isCurrent = true)
+        } else {
+            Semester(
+                timetableId = readyData.timetableId,
+                name = readyData.semesterName?.takeIf { it.isNotBlank() } ?: "当前学期",
+                startDate = parsed,
+                totalWeeks = readyData.totalWeeks.coerceIn(
+                    SemesterWeekCalculator.MIN_WEEKS,
+                    SemesterWeekCalculator.MAX_WEEKS,
+                ),
+                isCurrent = true,
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                scheduleData.saveSemester(updated)
+                refreshCoordinator.onLocalDataChanged(RefreshResource.TIMETABLE)
+                selectWeek(null)
+            }.onFailure {
+                message.value = it.message ?: "开学日期保存失败"
+            }
+        }
+    }
+
+    /** 快捷设置今天对应的当前教学周（自动反推第 1 周周一并写入当前学期）。 */
+    fun updateCurrentWeek(week: Int) {
+        val today = LocalDate.now(clock)
+        val startDate = SemesterWeekCalculator.startDateForCurrentWeek(week, today)
+        updateCurrentSemesterStartDate(startDate.toString())
     }
 
     /** 错误重试：重启派生链（错误态的"重试"入口）。 */

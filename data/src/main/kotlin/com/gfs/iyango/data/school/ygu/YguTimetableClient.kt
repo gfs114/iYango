@@ -104,6 +104,7 @@ internal class YguTimetableClient(
                             schoolTerm = term,
                             navigateUrl = fastUrl,
                             allWeeks = true,
+                            currentWeek = fastConfirmed.currentWeek.takeIf { it > 0 } ?: cachedMetadata.currentWeek,
                         )
                         val read = readFramedTable(fastTable, fastUrl, metadata, generation)
                         if (isCurrent(generation) && read.payload != null) return read
@@ -162,6 +163,7 @@ internal class YguTimetableClient(
             schoolTerm = term,
             navigateUrl = targetUrl,
             allWeeks = true,
+            currentWeek = entryMetadata.currentWeek.takeIf { it > 0 } ?: confirmed.currentWeek,
         )
         val read = readFramedTable(table, targetUrl, metadata, generation)
         return if (isCurrent(generation)) read else cancelledRead()

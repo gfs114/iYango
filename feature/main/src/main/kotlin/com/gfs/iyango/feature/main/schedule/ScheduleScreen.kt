@@ -233,6 +233,8 @@ fun ScheduleScreen(
         onNextWeek = viewModel::nextWeek,
         onPickWeek = viewModel::pickWeek,
         onBackToCurrentWeek = viewModel::backToCurrentWeek,
+        onUpdateSemesterStartDate = viewModel::updateCurrentSemesterStartDate,
+        onUpdateCurrentWeek = viewModel::updateCurrentWeek,
         onRestoreWeek = viewModel::restoreDisplayedWeek,
         onRetry = viewModel::retry,
         onDeleteCourse = viewModel::deleteCourse,
@@ -295,6 +297,8 @@ fun ScheduleContent(
     onNextWeek: () -> Unit,
     onPickWeek: (Int) -> Unit,
     onBackToCurrentWeek: () -> Unit,
+    onUpdateSemesterStartDate: ((String) -> Unit)? = null,
+    onUpdateCurrentWeek: ((Int) -> Unit)? = null,
     onRestoreWeek: () -> Unit = {},
     onRetry: () -> Unit,
     onDeleteCourse: (Course, CourseDeleteScope, Int, String) -> Unit,
@@ -594,6 +598,8 @@ fun ScheduleContent(
         queryTargetDay = queryTargetDay,
         onPickWeek = onPickWeek,
         onBackToCurrentWeek = onBackToCurrentWeek,
+        onUpdateSemesterStartDate = onUpdateSemesterStartDate,
+        onUpdateCurrentWeek = onUpdateCurrentWeek,
         onRestoreTemporaryDay = onRestoreTemporaryDay,
         onEditCourse = onEditCourse,
         onCopyCourse = onCopyCourse,
@@ -660,6 +666,8 @@ private fun ScheduleOverlays(
     queryTargetDay: suspend (LocalDate) -> com.gfs.iyango.core.domain.EffectiveScheduleDay,
     onPickWeek: (Int) -> Unit,
     onBackToCurrentWeek: () -> Unit,
+    onUpdateSemesterStartDate: ((String) -> Unit)? = null,
+    onUpdateCurrentWeek: ((Int) -> Unit)? = null,
     onRestoreTemporaryDay: (Long, LocalDate) -> Unit,
     onEditCourse: (Course) -> Unit,
     onCopyCourse: (Course) -> Unit,
@@ -691,6 +699,8 @@ private fun ScheduleOverlays(
                 onBackToCurrentWeek()
                 overlayState.showWeekPicker = false
             },
+            onUpdateStartDate = onUpdateSemesterStartDate,
+            onUpdateCurrentWeek = onUpdateCurrentWeek,
         )
     }
 

@@ -162,6 +162,8 @@ fun AiImportScreen(
     val targetInfo by viewModel.targetInfo.collectAsStateWithLifecycle()
     val selectedKeys by viewModel.selectedKeys.collectAsStateWithLifecycle()
     val applySemester by viewModel.applySemester.collectAsStateWithLifecycle()
+    val semesterStartDate by viewModel.semesterStartDate.collectAsStateWithLifecycle()
+    val semesterTotalWeeks by viewModel.semesterTotalWeeks.collectAsStateWithLifecycle()
     val applyTimeSlots by viewModel.applyTimeSlots.collectAsStateWithLifecycle()
     val applyDisplayConfig by viewModel.applyDisplayConfig.collectAsStateWithLifecycle()
     val localTimetables by viewModel.localTimetables.collectAsStateWithLifecycle()
@@ -289,6 +291,10 @@ fun AiImportScreen(
         onApplySemester = { viewModel.applySemester.value = it },
         onApplyTimeSlots = { viewModel.applyTimeSlots.value = it },
         onApplyDisplayConfig = { viewModel.applyDisplayConfig.value = it },
+        semesterStartDate = semesterStartDate,
+        semesterTotalWeeks = semesterTotalWeeks,
+        onSemesterStartDateChange = viewModel::setSemesterStartDate,
+        onCurrentWeekChange = viewModel::setCurrentWeek,
         onConfirmImport = { viewModel.commit() },
         onCancelPreview = viewModel::dismissPreview,
         onConfirmDuplicate = viewModel::confirmDuplicate,
@@ -393,6 +399,10 @@ internal fun AiImportContent(
     onSelectAllExams: () -> Unit = {},
     onClearExamSelection: () -> Unit = {},
     onConfirmExamImport: () -> Unit = {},
+    semesterStartDate: String = "",
+    semesterTotalWeeks: Int = 20,
+    onSemesterStartDateChange: ((String) -> Unit)? = null,
+    onCurrentWeekChange: ((Int) -> Unit)? = null,
 ) {
     GlassScaffold(
         topBar = {
@@ -533,6 +543,10 @@ internal fun AiImportContent(
                             onApplySemester = onApplySemester,
                             onApplyTimeSlots = onApplyTimeSlots,
                             onApplyDisplayConfig = onApplyDisplayConfig,
+                            semesterStartDate = semesterStartDate,
+                            semesterTotalWeeks = semesterTotalWeeks,
+                            onSemesterStartDateChange = onSemesterStartDateChange,
+                            onCurrentWeekChange = onCurrentWeekChange,
                             onConfirm = onConfirmImport,
                             onCancel = onCancelPreview,
                         )

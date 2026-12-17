@@ -17,6 +17,8 @@ internal data class YguTimetableMetadata(
     val semesterLabels: Map<String, String> = emptyMap(),
     /** 原始 `xsfMapListJsonStr`，构建其他学期地址时原样回传。 */
     val labels: String = "",
+    /** 从教务入口页识别到的当前教学周（1..30），未识别为 0。 */
+    val currentWeek: Int = 0,
 )
 
 /** 读取一次课表原始的 HTML 快照（未解析）。 */

@@ -51,6 +51,7 @@ internal data class SchoolAccountUiState(
     private val loginProblem get() = problem as? AccountProblem.Login
     val credentialError get() = loginProblem?.takeIf { it.rejectedCredentials }?.message
     val formError get() = loginProblem?.takeUnless { it.rejectedCredentials }?.message
+    val suggestWebLogin get() = loginProblem?.suggestWebLogin == true
     val busy get() = submitting || busyConnectionId != null || restoringId != null
     val canSubmit get() = account.isNotBlank() && password.isNotEmpty() && !busy
 }
@@ -77,6 +78,7 @@ fun SchoolAccountScreen(
     onBack: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenWebImport: () -> Unit = {},
+    onOpenWebLogin: () -> Unit = {},
     viewModel: SchoolAccountViewModel = hiltViewModel(),
 ) {
     val active by viewModel.activeConnection.collectAsStateWithLifecycle()
@@ -101,6 +103,7 @@ fun SchoolAccountScreen(
         onBack = onBack,
         onOpenSync = onOpenSync,
         onOpenWebImport = onOpenWebImport,
+        onOpenWebLogin = onOpenWebLogin,
         onAction = { action ->
             when (action) {
                 is AccountAction.AccountChanged -> viewModel.setAccount(action.value)
@@ -159,6 +162,7 @@ internal fun SchoolAccountContent(
         onBack = onBack,
         onOpenSync = onOpenSync,
         onOpenWebImport = {},
+        onOpenWebLogin = {},
         onAction = onAction,
     )
 }
@@ -169,6 +173,7 @@ internal fun SchoolAccountContent(
     onBack: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenWebImport: () -> Unit,
+    onOpenWebLogin: () -> Unit = {},
     onAction: (AccountAction) -> Unit,
 ) {
     var pages by rememberSaveable { mutableStateOf(listOf(AccountPage.OVERVIEW.name)) }
@@ -225,6 +230,7 @@ internal fun SchoolAccountContent(
                 onPush = {},
                 onOpenWebsite = {},
                 onOpenWebImport = {},
+                onOpenWebLogin = {},
                 onAction = {},
                 isPreview = true,
                 modifier = Modifier
@@ -243,6 +249,7 @@ internal fun SchoolAccountContent(
             onPush = { push(it) },
             onOpenWebsite = { openWebsite() },
             onOpenWebImport = onOpenWebImport,
+            onOpenWebLogin = onOpenWebLogin,
             onAction = onAction,
             modifier = Modifier.backPreviewLayer(backPreview, cardStyle = true),
         )
@@ -259,6 +266,7 @@ private fun AccountSubPage(
     onPush: (AccountPage) -> Unit,
     onOpenWebsite: () -> Unit,
     onOpenWebImport: () -> Unit = {},
+    onOpenWebLogin: () -> Unit = {},
     onAction: (AccountAction) -> Unit,
     isPreview: Boolean = false,
     modifier: Modifier = Modifier,
@@ -280,7 +288,7 @@ private fun AccountSubPage(
                 SchoolLoginPage(
                     title = title, state = state, onAction = onAction,
                     onHelp = { onPush(AccountPage.HELP) }, onWebsite = onOpenWebsite,
-                    onWebImport = onOpenWebImport,
+                    onWebImport = onOpenWebImport, onWebLogin = onOpenWebLogin,
                 )
             }
             return@Box

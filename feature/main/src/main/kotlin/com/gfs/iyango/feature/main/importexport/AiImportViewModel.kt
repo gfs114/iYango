@@ -20,6 +20,7 @@ import com.gfs.iyango.core.domain.ScheduleImportPreview
 import com.gfs.iyango.core.domain.ScheduleImportReadResult
 import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
 import com.gfs.iyango.core.domain.ScheduleTransferPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 import com.gfs.iyango.core.model.Exam
 import com.gfs.iyango.core.model.ExamSource
@@ -113,6 +114,8 @@ class AiImportViewModel @Inject constructor(
     val targetInfo = MutableStateFlow<ScheduleImportTargetInfo?>(null)
     val selectedKeys = MutableStateFlow<Set<String>>(emptySet())
     val applySemester = MutableStateFlow(true)
+    val semesterStartDate = MutableStateFlow("")
+    val semesterTotalWeeks = MutableStateFlow(SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS)
     val applyTimeSlots = MutableStateFlow(true)
     val applyDisplayConfig = MutableStateFlow(false)
 
@@ -410,6 +413,9 @@ class AiImportViewModel @Inject constructor(
                                 aiWarnings.value = result.warnings
                                 preview.value = loaded
                                 selectedKeys.value = loaded.items.mapTo(HashSet()) { it.rowKey }
+                                semesterStartDate.value = loaded.semesterStartDate
+                                    ?: SemesterWeekCalculator.mondayOfWeek(LocalDate.now(clock)).toString()
+                                semesterTotalWeeks.value = loaded.semesterTotalWeeks
                                 applyDisplayConfig.value = loaded.hasDisplayConfig
                                 val defaultLocal = if (loaded.items.any { it.timeMode == 2 }) {
                                     localTimetables.value
@@ -427,7 +433,7 @@ class AiImportViewModel @Inject constructor(
                                     mode.value = ImportWriteMode.CREATE
                                     targetId.value = null
                                     targetInfo.value = null
-                                    applySemester.value = loaded.semesterName != null
+                                    applySemester.value = true
                                     applyTimeSlots.value = loaded.timeSlotCount > 0
                                 }
                             }
@@ -551,6 +557,20 @@ class AiImportViewModel @Inject constructor(
         }
     }
 
+    fun setSemesterStartDate(date: String) {
+        semesterStartDate.value = date
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
+    fun setCurrentWeek(week: Int) {
+        semesterStartDate.value = SemesterWeekCalculator.startDateForCurrentWeek(week, LocalDate.now(clock)).toString()
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
     fun toggleRow(rowKey: String) {
         selectedKeys.value = selectedKeys.value.let { current ->
             if (rowKey in current) current - rowKey else current + rowKey
@@ -588,6 +608,8 @@ class AiImportViewModel @Inject constructor(
                 applyTimeSlots = applyTimeSlots.value,
                 applyDisplayConfig = applyDisplayConfig.value,
                 force = force,
+                semesterStartDateOverride = semesterStartDate.value.takeIf { applySemester.value && it.isNotBlank() },
+                semesterTotalWeeksOverride = semesterTotalWeeks.value.takeIf { applySemester.value },
             )
             runCatching {
                 val result = transfer.commit(token = current.token, options = snapshot)

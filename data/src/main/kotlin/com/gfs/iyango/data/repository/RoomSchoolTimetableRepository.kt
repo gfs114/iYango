@@ -14,6 +14,7 @@ import com.gfs.iyango.core.domain.SchoolSyncPreview
 import com.gfs.iyango.core.domain.SchoolSyncTarget
 import com.gfs.iyango.core.domain.SchoolTimetablePort
 import com.gfs.iyango.core.domain.SchoolTimetableSyncPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.domain.SessionExpiredException
 import com.gfs.iyango.core.model.SchoolCampusOption
 import com.gfs.iyango.core.model.SchoolConnectionStatus
@@ -202,8 +203,17 @@ class RoomSchoolTimetableRepository @Inject constructor(
             null
         }
         val baseline = targetCurrent ?: fallbackSemester
-        val startDate = baseline?.startDate?.toString() ?: mondayOfCurrentWeek().toString()
-        val totalWeeks = (baseline?.totalWeeks ?: DEFAULT_TOTAL_WEEKS).coerceIn(1, 30)
+        val detectedStartDate = data.startDate.takeIf { it.isNotBlank() }
+        val startDate = targetCurrent?.startDate?.toString()
+            ?: detectedStartDate
+            ?: fallbackSemester?.startDate?.toString()
+            ?: mondayOfCurrentWeek().toString()
+        val totalWeeks = (baseline?.totalWeeks ?: data.totalWeeks.takeIf { it in 1..30 } ?: DEFAULT_TOTAL_WEEKS)
+            .coerceIn(1, 30)
+        val detectedCurrentWeek = detectedStartDate
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.let { parsed -> SemesterWeekCalculator.activeWeekOfDate(parsed, totalWeeks, LocalDate.now(clock)) }
+            ?: 0
 
         val arrangements = arrangementsOf(data.courses)
         val warnings = data.warnings.toMutableList()
@@ -242,6 +252,7 @@ class RoomSchoolTimetableRepository @Inject constructor(
                 defaultStartDate = startDate,
                 defaultTotalWeeks = totalWeeks,
                 existingStartDate = baseline?.startDate?.toString().orEmpty(),
+                detectedCurrentWeek = detectedCurrentWeek,
                 baseSignature = signatureOf(connectionId, termValue, target),
                 officialTimes = version.isNotEmpty() && data.timeSlots.size >= 11,
                 timeUnconfirmed = data.courses.any { it.timeUnconfirmed },
@@ -514,12 +525,22 @@ class RoomSchoolTimetableRepository @Inject constructor(
         if (unconfirmed > 0) {
             warnings += "$unconfirmed 条安排无法确认官方上下课时间，已标记为时间待确认"
         }
+        val detectedWeek = read.metadata.currentWeek
+            .takeIf { it in SemesterWeekCalculator.MIN_WEEKS..SemesterWeekCalculator.MAX_WEEKS }
+            ?: 0
+        val detectedStartDate = if (detectedWeek > 0) {
+            SemesterWeekCalculator.startDateForCurrentWeek(detectedWeek, LocalDate.now(clock)).toString()
+        } else {
+            ""
+        }
+        val maxEndWeek = courses.maxOfOrNull { it.endWeek } ?: DEFAULT_TOTAL_WEEKS
         return SchoolTimetableResult.Success(
             SchoolTimetableData(
                 termValue = termValue,
                 termLabel = read.metadata.semesterLabels[termValue] ?: termValue,
-                startDate = "",
-                totalWeeks = DEFAULT_TOTAL_WEEKS,
+                startDate = detectedStartDate,
+                totalWeeks = maxOf(DEFAULT_TOTAL_WEEKS, maxEndWeek, detectedWeek)
+                    .coerceIn(SemesterWeekCalculator.MIN_WEEKS, SemesterWeekCalculator.MAX_WEEKS),
                 campusCode = campusMode.takeIf {
                     it == YguClassTimes.CAMPUS_SOUTH || it == YguClassTimes.CAMPUS_NORTH
                 }.orEmpty(),

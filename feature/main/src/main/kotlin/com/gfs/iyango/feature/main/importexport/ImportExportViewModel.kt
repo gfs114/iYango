@@ -15,6 +15,7 @@ import com.gfs.iyango.core.domain.ScheduleImportTargetInfo
 import com.gfs.iyango.core.domain.ScheduleShareCodec
 import com.gfs.iyango.core.domain.ScheduleShareDecodeResult
 import com.gfs.iyango.core.domain.ScheduleTransferPort
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.domain.TimetableRepositoryPort
 
 import com.gfs.iyango.core.model.Timetable
@@ -73,6 +74,8 @@ class ImportExportViewModel @Inject constructor(
 
     /** 是否采用文件学期/作息/显示配置。 */
     val applySemester = MutableStateFlow(true)
+    val semesterStartDate = MutableStateFlow("")
+    val semesterTotalWeeks = MutableStateFlow(SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS)
     val applyTimeSlots = MutableStateFlow(true)
     val applyDisplayConfig = MutableStateFlow(true)
 
@@ -188,6 +191,9 @@ class ImportExportViewModel @Inject constructor(
                     targetId.value = null
                     selectedKeys.value = loaded.items.mapTo(HashSet()) { it.rowKey }
                     applySemester.value = true
+                    semesterStartDate.value = loaded.semesterStartDate
+                        ?: SemesterWeekCalculator.mondayOfWeek(LocalDate.now()).toString()
+                    semesterTotalWeeks.value = loaded.semesterTotalWeeks
                     applyTimeSlots.value = true
                     applyDisplayConfig.value = loaded.hasDisplayConfig
                 }
@@ -242,6 +248,20 @@ class ImportExportViewModel @Inject constructor(
         }
     }
 
+    fun setSemesterStartDate(date: String) {
+        semesterStartDate.value = date
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
+    fun setCurrentWeek(week: Int) {
+        semesterStartDate.value = SemesterWeekCalculator.startDateForCurrentWeek(week, LocalDate.now()).toString()
+        if (mode.value != ImportWriteMode.APPEND || targetInfo.value?.semesterName == null) {
+            applySemester.value = true
+        }
+    }
+
     fun toggleRow(rowKey: String) {
         selectedKeys.value = selectedKeys.value.let { current ->
             if (rowKey in current) current - rowKey else current + rowKey
@@ -282,6 +302,8 @@ class ImportExportViewModel @Inject constructor(
                 applyTimeSlots = applyTimeSlots.value,
                 applyDisplayConfig = applyDisplayConfig.value,
                 force = force,
+                semesterStartDateOverride = semesterStartDate.value.takeIf { applySemester.value && it.isNotBlank() },
+                semesterTotalWeeksOverride = semesterTotalWeeks.value.takeIf { applySemester.value },
             )
             runCatching {
                 val result = transfer.commit(token = current.token, options = snapshot)

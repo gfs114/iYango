@@ -64,7 +64,7 @@ sealed interface SecondaryPageRoute {
             MineCategory.entries.forEach { add(it.route) }
             addAll(
                 listOf(
-                    "courses", "school", "schoolsync", "synchistory", "exams",
+                    "courses", "school", "schoolweblogin", "schoolsync", "synchistory", "exams",
                     "timetable", "timetablecompare", "semester", "homesettings", "wallpaper", "font", "liquidglass",
                     "dockglass", "dockglass/dev", "reminder", "privacy", "systementries",
                     "systementries/tile/next_class", "systementries/tile/ai_assistant", "appicon", "nfctag", "globalsearch",

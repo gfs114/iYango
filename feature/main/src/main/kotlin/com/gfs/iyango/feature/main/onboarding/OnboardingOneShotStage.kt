@@ -159,6 +159,7 @@ internal fun OnboardingStageContent(
     onRememberPasswordChange: (Boolean) -> Unit,
     onSubmitLogin: () -> Unit,
     onOpenWebImport: () -> Unit = {},
+    onOpenWebLogin: () -> Unit = {},
     onOpenImport: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -476,6 +477,11 @@ internal fun OnboardingStageContent(
                                 userInteracted = true
                                 haptics.perform(AppHaptic.SEGMENT_TICK)
                                 onOpenWebImport()
+                            },
+                            onOpenWebLogin = {
+                                userInteracted = true
+                                haptics.perform(AppHaptic.SEGMENT_TICK)
+                                onOpenWebLogin()
                             },
                             onOpenImport = {
                                 userInteracted = true
@@ -944,6 +950,7 @@ private fun OnboardingInlineLoginCard(
     onRememberPasswordChange: (Boolean) -> Unit,
     onSubmitLogin: () -> Unit,
     onOpenWebImport: () -> Unit,
+    onOpenWebLogin: () -> Unit = {},
     onOpenImport: () -> Unit,
     onSkipLogin: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1079,6 +1086,22 @@ private fun OnboardingInlineLoginCard(
                     .padding(horizontal = 6.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+        if (uiState.suggestWebLogin) {
+            LiquidOutlinedButton(
+                onClick = {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                    onOpenWebLogin()
+                },
+                enabled = !uiState.submitting,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp),
+            ) {
+                Text("使用网页登录", fontWeight = FontWeight.Medium)
+            }
         }
 
         RememberPasswordRow(

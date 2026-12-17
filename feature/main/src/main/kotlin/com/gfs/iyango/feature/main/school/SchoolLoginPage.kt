@@ -55,6 +55,7 @@ internal fun SchoolLoginPage(
     onHelp: () -> Unit,
     onWebsite: () -> Unit,
     onWebImport: () -> Unit = {},
+    onWebLogin: () -> Unit = {},
 ) {
     val dark = isDarkTheme()
     val colors = MaterialTheme.colorScheme.copy(
@@ -90,7 +91,7 @@ internal fun SchoolLoginPage(
                         GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(20.dp),
                             includeShadow = true, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                                SchoolLoginForm(title, state, onAction, onHelp)
+                                SchoolLoginForm(title, state, onAction, onHelp, onWebLogin)
                                 if (state.history.isNotEmpty()) {
                                     TextButton(onClick = { historyExpanded = !historyExpanded }, enabled = !state.busy,
                                         modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -133,6 +134,7 @@ internal fun SchoolLoginPage(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             val links = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)
+                            TextButton(onClick = onWebLogin, enabled = !state.busy, colors = links) { Text("网页登录") }
                             TextButton(onClick = onWebImport, enabled = !state.busy, colors = links) { Text("网页导入课表") }
                             TextButton(onClick = { websiteError = runCatching(onWebsite).isFailure },
                                 enabled = !state.busy, colors = links) { Text("教务网站") }

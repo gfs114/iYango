@@ -115,6 +115,7 @@ internal object YguGradesQuery {
 
     fun isLoginDestination(url: String): Boolean {
         val input = YguHtml.decode(url).trim()
+        if (YguSession.isAuthLoginDestination(input)) return true
         if (input == "/jsxsd/" || input == "/jsxsd" ||
             input.startsWith("/jsxsd/xk/LoginToXk") ||
             input == YguConfig.ORIGIN + "/jsxsd/" || input == YguConfig.ORIGIN + "/jsxsd"

@@ -43,6 +43,7 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidCheckbox
+import com.gfs.iyango.core.designsystem.liquidglass.LiquidOutlinedButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidTextField
 import com.gfs.iyango.feature.main.R
 
@@ -52,6 +53,7 @@ internal fun SchoolLoginForm(
     state: SchoolAccountUiState,
     onAction: (AccountAction) -> Unit,
     onHelp: () -> Unit,
+    onWebLogin: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -158,6 +160,21 @@ internal fun SchoolLoginForm(
             }
         }
         state.formError?.let { AccountError(it) }
+        if (state.suggestWebLogin) {
+            Spacer(Modifier.height(8.dp))
+            LiquidOutlinedButton(
+                onClick = {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    onWebLogin()
+                },
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("使用网页登录", fontWeight = FontWeight.Medium)
+            }
+        }
         Spacer(Modifier.height(8.dp))
         val enabled = state.canSubmit && !submitDispatched
         LiquidButton(

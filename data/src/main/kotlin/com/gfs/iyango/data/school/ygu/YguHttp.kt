@@ -60,7 +60,7 @@ internal object YguHttp {
         cookieHeader: String = "",
         referer: String = "",
         schoolAjax: Boolean = false,
-    ): YguHttpResponse = request("GET", url, "", cookieHeader, referer, schoolAjax)
+    ): YguHttpResponse = request("GET", url, "", cookieHeader, referer, schoolAjax, allowAuthHost = false)
 
     suspend fun post(
         url: String,
@@ -68,7 +68,22 @@ internal object YguHttp {
         cookieHeader: String = "",
         referer: String = "",
         schoolAjax: Boolean = false,
-    ): YguHttpResponse = request("POST", url, body, cookieHeader, referer, schoolAjax)
+    ): YguHttpResponse = request("POST", url, body, cookieHeader, referer, schoolAjax, allowAuthHost = false)
+
+    suspend fun getAuth(
+        url: String,
+        cookieHeader: String = "",
+        referer: String = "",
+        schoolAjax: Boolean = false,
+    ): YguHttpResponse = request("GET", url, "", cookieHeader, referer, schoolAjax, allowAuthHost = true)
+
+    suspend fun postAuth(
+        url: String,
+        body: String,
+        cookieHeader: String = "",
+        referer: String = "",
+        schoolAjax: Boolean = false,
+    ): YguHttpResponse = request("POST", url, body, cookieHeader, referer, schoolAjax, allowAuthHost = true)
 
     private suspend fun request(
         method: String,
@@ -77,12 +92,19 @@ internal object YguHttp {
         cookieHeader: String,
         referer: String,
         schoolAjax: Boolean,
+        allowAuthHost: Boolean,
     ): YguHttpResponse {
-        if (!YguConfig.allowedRequestUrl(url)) {
+        val allowed = if (allowAuthHost) {
+            YguConfig.allowedAuthRequestUrl(url)
+        } else {
+            YguConfig.allowedRequestUrl(url)
+        }
+        if (!allowed) {
             return YguHttpResponse(0, "", emptyList(), "", "教务地址不在允许范围内")
         }
+        val expectedHost = if (allowAuthHost) "auth.ygu.edu.cn" else "jwgl.ygu.edu.cn"
         val validTarget = runCatching { URL(url) }.getOrNull()
-        if (validTarget == null || validTarget.protocol != "https" || validTarget.host != "jwgl.ygu.edu.cn") {
+        if (validTarget == null || validTarget.protocol != "https" || validTarget.host != expectedHost) {
             return YguHttpResponse(0, "", emptyList(), "", "教务地址不在允许范围内")
         }
         val builder = Request.Builder()

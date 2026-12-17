@@ -63,8 +63,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.designsystem.component.SectionHeader
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.domain.SemesterWeekCalculator
 import com.gfs.iyango.core.model.Semester
 import com.gfs.iyango.core.model.TimeSlot
+import com.gfs.iyango.feature.main.importexport.SemesterWeekAdjuster
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -269,7 +271,6 @@ private fun SemesterSheet(
     var name by remember { mutableStateOf(draft.name) }
     var startDate by remember { mutableStateOf(draft.startDate) }
     var totalWeeks by remember { mutableStateOf(draft.totalWeeks.toString()) }
-    var showDatePicker by remember { mutableStateOf(false) }
 
     LiquidModalBottomSheet(onDismissRequest = onDismiss) {
         Column {
@@ -295,12 +296,16 @@ private fun SemesterSheet(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LiquidOutlinedButton(
-                    onClick = { showDatePicker = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) { Text("开学日期：$startDate") }
+                SemesterWeekAdjuster(
+                    startDate = startDate.toString(),
+                    totalWeeks = totalWeeks.toIntOrNull() ?: SemesterWeekCalculator.DEFAULT_TOTAL_WEEKS,
+                    onStartDateChange = { iso ->
+                        runCatching { LocalDate.parse(iso) }.getOrNull()?.let { startDate = it }
+                    },
+                    onCurrentWeekChange = { week ->
+                        startDate = SemesterWeekCalculator.startDateForCurrentWeek(week, LocalDate.now())
+                    },
+                )
                 LiquidOutlinedTextField(
                     value = totalWeeks,
                     onValueChange = { text ->
@@ -327,27 +332,6 @@ private fun SemesterSheet(
                 ) { Text("保存") }
             }
         }
-    }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = startDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis ->
-                        startDate = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneId.of("UTC")).toLocalDate()
-                    }
-                    showDatePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
-            },
-        ) { DatePicker(state = pickerState) }
     }
 }
 
