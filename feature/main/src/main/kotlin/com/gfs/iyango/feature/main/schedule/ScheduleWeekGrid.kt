@@ -561,21 +561,21 @@ private fun WeekDayHeader(
                         color = textTertiaryColor(),
                     )
                     if (holiday != null) {
-                        val badgeColor = if (holiday.isOffDay) {
-                            Color(0xFF16A34A)
+                        val (badgeBg, badgeInk) = if (holiday.isOffDay) {
+                            basalt.successContainer to basalt.onSuccessContainer
                         } else {
-                            Color(0xFFD97706)
+                            basalt.warningContainer to basalt.onWarningContainer
                         }
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = badgeColor.copy(alpha = 0.16f),
+                            color = badgeBg,
                         ) {
                             Text(
                                 text = if (holiday.isOffDay) "假" else "调",
                                 fontSize = 8.sp,
                                 lineHeight = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = badgeColor,
+                                color = badgeInk,
                                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
                             )
                         }

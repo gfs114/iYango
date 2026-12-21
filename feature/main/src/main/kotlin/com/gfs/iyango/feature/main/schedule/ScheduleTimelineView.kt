@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gfs.iyango.core.designsystem.theme.CourseSwatch
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.domain.CourseReminderPlanner
 import com.gfs.iyango.core.domain.CourseRules
 import com.gfs.iyango.core.model.DayLabels
@@ -177,6 +178,7 @@ private fun TimelineBody(
     val horizontalScroll = rememberScrollState()
     val verticalScroll = rememberScrollState()
     val dark = isDarkTheme()
+    val basalt = BasaltTheme.colors
     val gridColor = remember(display.gridLineHex) {
         timelineParseHexOrNull(display.gridLineHex)
     } ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -240,17 +242,21 @@ private fun TimelineBody(
                             color = textTertiaryColor(),
                         )
                         if (holiday != null) {
-                            val badgeColor = if (holiday.isOffDay) Color(0xFF16A34A) else Color(0xFFD97706)
+                            val (badgeBg, badgeInk) = if (holiday.isOffDay) {
+                                basalt.successContainer to basalt.onSuccessContainer
+                            } else {
+                                basalt.warningContainer to basalt.onWarningContainer
+                            }
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = badgeColor.copy(alpha = 0.16f),
+                                color = badgeBg,
                             ) {
                                 Text(
                                     text = if (holiday.isOffDay) "假" else "调",
                                     fontSize = 8.sp,
                                     lineHeight = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = badgeColor,
+                                    color = badgeInk,
                                     modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
                                 )
                             }

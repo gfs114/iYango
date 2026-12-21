@@ -2,7 +2,6 @@ package com.gfs.iyango.feature.main.today
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -106,9 +105,14 @@ import com.gfs.iyango.core.designsystem.component.SectionHeader
 import com.gfs.iyango.core.designsystem.component.StatusBadge
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
+import com.gfs.iyango.core.designsystem.liquidglass.GlassTier
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidFilterChip
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHasWallpaper
+import com.gfs.iyango.core.designsystem.liquidglass.isGlassLightTheme
+import com.gfs.iyango.core.designsystem.liquidglass.rememberGlassTier
 import com.gfs.iyango.core.designsystem.motion.AppMotion
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.motion.motionPress
@@ -549,12 +553,12 @@ internal fun TodayReadyContent(
                             trailing = if (id == HomeModule.TODAY.id) {
                                 {
                                     val basalt = BasaltTheme.colors
-                                    Surface(
-                                        shape = RoundedCornerShape(BasaltRadii.full),
-                                        color = basalt.pebble,
-                                        border = BorderStroke(1.dp, basalt.outline),
+                                    val briefingShape = RoundedCornerShape(BasaltRadii.full)
+                                    GlassSurface(
+                                        material = GlassMaterial.CONTROL,
+                                        shape = briefingShape,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(BasaltRadii.full))
+                                            .clip(briefingShape)
                                             .clickable(onClick = onOpenBriefing),
                                     ) {
                                         Text(
@@ -888,6 +892,18 @@ private fun HomeTimingCard(
     val timing = stable
     val occurrence = timing.current ?: timing.next
     val inClass = timing.current != null
+    val backdrop = LocalGlassBackdrop.current
+    val hasWallpaper = LocalGlassHasWallpaper.current
+    val glassTier = rememberGlassTier()
+    val isGlassWallpaper = backdrop != null && hasWallpaper && glassTier != GlassTier.BASIC
+    val lightGlass = isGlassLightTheme()
+    val onDarkSurface = !isGlassWallpaper || !lightGlass
+    val heroPrimaryInk = if (onDarkSurface) Color.White else basalt.ink
+    val heroSecondaryInk = if (onDarkSurface) Color.White.copy(alpha = 0.80f) else basalt.text
+    val heroTertiaryInk = if (onDarkSurface) Color.White.copy(alpha = 0.68f) else basalt.secondary
+    val heroLabelInk = if (onDarkSurface) Color.White.copy(alpha = 0.72f) else basalt.secondary
+    val ctaFill = if (isGlassWallpaper) basalt.basalt else basalt.ctaOnSlabFill
+    val ctaInk = if (isGlassWallpaper) basalt.onBasalt else basalt.ctaOnSlabInk
     val transferWarning = remember(dayOccurrences, timing.current, timing.next) {
         BuildingTransferDetector.detectForTiming(dayOccurrences, timing)
     }
@@ -899,8 +915,8 @@ private fun HomeTimingCard(
     val detailSource = rememberCourseDetailSource(
         occurrence?.course,
         occurrence?.occurrenceId,
-        basalt.slabMid,
-        Color.White,
+        if (isGlassWallpaper) glassContentFillColor() else basalt.slabMid,
+        heroPrimaryInk,
         titleStyle,
         BasaltRadii.slab,
     )
@@ -913,35 +929,7 @@ private fun HomeTimingCard(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(detailSource.cardModifier)
-            .shadow(
-                elevation = if (basalt.isDark) 0.dp else 10.dp,
-                shape = slabShape,
-                ambientColor = Color.Black.copy(alpha = 0.16f),
-                spotColor = Color.Black.copy(alpha = 0.18f),
-            )
-            .clip(slabShape)
-            .background(slabBrush)
-            .border(1.dp, basalt.slabRim, slabShape),
-    ) {
-        // Horizon Sliver 暖琥珀微光（仅正在上课或即将上课时在右上角轻微晕开）
-        if (occurrence != null) {
-            val glowColor = if (inClass) basalt.horizonGlowWarm else basalt.horizonGlowCool
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glowColor, Color.Transparent),
-                        center = Offset(size.width * 0.86f, size.height * 0.12f),
-                        radius = size.width * 0.65f,
-                    ),
-                    radius = size.width * 0.65f,
-                    center = Offset(size.width * 0.86f, size.height * 0.12f),
-                )
-            }
-        }
+    val cardBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -965,23 +953,24 @@ private fun HomeTimingCard(
                                 .size(10.dp)
                                 .clip(CircleShape)
                                 .background(basalt.liveDot)
-                                .border(1.5.dp, Color.White, CircleShape),
+                                .border(1.5.dp, if (onDarkSurface) Color.White else basalt.pebble, CircleShape),
                         )
                     }
                     Text(
                         text = homeTimingTitle(timing),
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = heroLabelInk,
                         modifier = Modifier.semantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = listOfNotNull(homeTimingTitle(timing), occurrence?.course?.name).joinToString("，")
                         },
                     )
                 }
-                // Basalt Period 扁平双色几何徽章（纯白 + 暖灰 + 炭黑细线）
+                // Basalt Period 扁平双色几何徽章（纯白 + 暖灰 + 炭黑细线；浅色玻璃下自动反转保持高对比）
                 BasaltTimingEmblem(
-                    emblemGrey = basalt.emblemGrey,
-                    detailInk = basalt.slabMid,
+                    emblemGrey = if (onDarkSurface) basalt.emblemGrey else basalt.outline,
+                    dialFill = if (onDarkSurface) Color.White else basalt.basalt,
+                    detailInk = if (onDarkSurface) basalt.slabMid else basalt.onBasalt,
                 )
             }
 
@@ -1003,7 +992,7 @@ private fun HomeTimingCard(
                         text = occurrence.course.name,
                         modifier = detailSource.titleModifier,
                         style = titleStyle,
-                        color = Color.White,
+                        color = heroPrimaryInk,
                     )
                     val location = listOf(occurrence.course.classroom, occurrence.course.teacher)
                         .filter { it.isNotBlank() }
@@ -1012,7 +1001,7 @@ private fun HomeTimingCard(
                         Text(
                             text = location,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = heroSecondaryInk,
                         )
                     }
                     val start = TodayCourseTiming.startAt(occurrence)
@@ -1020,7 +1009,7 @@ private fun HomeTimingCard(
                     Text(
                         text = "${occurrence.date.monthValue}月${occurrence.date.dayOfMonth}日 ${start.format(timeFormatter)}-${end.format(timeFormatter)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = heroTertiaryInk,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1031,41 +1020,45 @@ private fun HomeTimingCard(
                             Text(
                                 text = if (inClass) "距下课" else "距上课",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = heroTertiaryInk,
                             )
                             // 只有秒级文本会随 tick 重组，卡片其余部分保持稳定。
-                            HomeCountdownText(liveState, accentOnSlab = inClass)
+                            HomeCountdownText(
+                                liveState = liveState,
+                                accentOnSlab = inClass,
+                                onDarkSurface = onDarkSurface,
+                            )
                         }
-                        // Basalt Period 白色胶囊 CTA（玄武岩主碑上的标志性高对比按钮）
+                        // Basalt Period 胶囊 CTA（深色玻璃/玄武岩主碑用纯白胶囊，浅色玻璃用玄武岩胶囊）
                         Surface(
                             shape = RoundedCornerShape(BasaltRadii.full),
-                            color = basalt.ctaOnSlabFill,
-                            contentColor = basalt.ctaOnSlabInk,
+                            color = ctaFill,
+                            contentColor = ctaInk,
                         ) {
                             Text(
                                 text = "查看详情",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = basalt.ctaOnSlabInk,
+                                color = ctaInk,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             )
                         }
                     }
                     if (inClass) key(occurrence.occurrenceId, occurrence.date, occurrence.startMinute, occurrence.endMinute) {
-                        HomeCourseProgress(liveState)
+                        HomeCourseProgress(liveState, onDarkSurface = onDarkSurface)
                     }
                 }
                 if (timing.overlappingCount > 1) {
                     Text(
                         text = "同时有 ${timing.overlappingCount} 门课程进行中",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = heroSecondaryInk,
                     )
                 }
                 if (timing.unknownTimeCount > 0) {
                     Text(
                         text = "另有 ${timing.unknownTimeCount} 门课程时间待确认",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = heroSecondaryInk,
                     )
                 }
                 if (inClass && timing.next != null) {
@@ -1073,13 +1066,58 @@ private fun HomeTimingCard(
                     Text(
                         text = "下一门：${next.course.name} ${next.date.monthValue}月${next.date.dayOfMonth}日 ${TodayCourseTiming.startAt(next).format(timeFormatter)}-${TodayCourseTiming.endAt(next).format(timeFormatter)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = heroTertiaryInk,
                     )
                 }
                 transferWarning?.let { warning ->
-                    BuildingTransferPill(warning = warning, showGap = true, onDarkSlab = true)
+                    BuildingTransferPill(warning = warning, showGap = true, onDarkSlab = onDarkSurface)
                 }
             }
+        }
+    }
+
+    if (isGlassWallpaper) {
+        // 开启自定义壁纸时回归液态玻璃管线，与资料卡、课程行保持统一通透折射质感
+        GlassSurface(
+            material = GlassMaterial.CONTENT,
+            shape = slabShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(detailSource.cardModifier),
+        ) {
+            cardBody()
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(detailSource.cardModifier)
+                .shadow(
+                    elevation = if (basalt.isDark) 0.dp else 10.dp,
+                    shape = slabShape,
+                    ambientColor = Color.Black.copy(alpha = 0.16f),
+                    spotColor = Color.Black.copy(alpha = 0.18f),
+                )
+                .clip(slabShape)
+                .background(slabBrush)
+                .border(1.dp, basalt.slabRim, slabShape),
+        ) {
+            // Horizon Sliver 暖琥珀微光（仅无壁纸玄武岩主碑在右上角轻微晕开）
+            if (occurrence != null) {
+                val glowColor = if (inClass) basalt.horizonGlowWarm else basalt.horizonGlowCool
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = Offset(size.width * 0.86f, size.height * 0.12f),
+                            radius = size.width * 0.65f,
+                        ),
+                        radius = size.width * 0.65f,
+                        center = Offset(size.width * 0.86f, size.height * 0.12f),
+                    )
+                }
+            }
+            cardBody()
         }
     }
 }
@@ -1088,6 +1126,7 @@ private fun HomeTimingCard(
 @Composable
 private fun BasaltTimingEmblem(
     emblemGrey: Color,
+    dialFill: Color,
     detailInk: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -1099,11 +1138,11 @@ private fun BasaltTimingEmblem(
             size = Size(size.width * 0.44f, size.height * 0.88f),
             cornerRadius = CornerRadius(size.width * 0.22f, size.width * 0.22f),
         )
-        // 左侧纯白圆形时盘
+        // 左侧圆形时盘
         val r = size.height * 0.36f
         val center = Offset(size.width * 0.36f, size.height * 0.56f)
-        drawCircle(color = Color.White, radius = r, center = center)
-        // 单条炭黑指针与圆心点
+        drawCircle(color = dialFill, radius = r, center = center)
+        // 单条指针与圆心点
         drawLine(
             color = detailInk,
             start = center,
@@ -1119,18 +1158,28 @@ private fun BasaltTimingEmblem(
 private fun HomeCountdownText(
     liveState: State<TodayCourseTiming>,
     accentOnSlab: Boolean = false,
+    onDarkSurface: Boolean = true,
 ) {
     val basalt = BasaltTheme.colors
+    val textColor = when {
+        accentOnSlab && onDarkSurface -> basalt.horizonCountdown
+        accentOnSlab -> basalt.warning
+        onDarkSurface -> Color.White
+        else -> basalt.ink
+    }
     // No live-region semantics: TalkBack reads this value on demand, never every second.
     Text(
         text = homeCountdownText(liveState.value),
         style = MaterialTheme.typography.displaySmall.tabular(),
-        color = if (accentOnSlab) basalt.horizonCountdown else Color.White,
+        color = textColor,
     )
 }
 
 @Composable
-private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
+private fun HomeCourseProgress(
+    liveState: State<TodayCourseTiming>,
+    onDarkSurface: Boolean = true,
+) {
     val basalt = BasaltTheme.colors
     val timing = liveState.value
     val target = timing.progress.toFloat().coerceIn(0f, 1f)
@@ -1147,6 +1196,12 @@ private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
         animation.takeIf { consecutive }
     } else null
     val fraction = (progress?.value ?: target).coerceIn(0f, 1f)
+    val trackColor = if (onDarkSurface) Color.White.copy(alpha = 0.16f) else basalt.ink.copy(alpha = 0.14f)
+    val sliverColors = if (onDarkSurface) {
+        listOf(basalt.sliverAmber, basalt.sliverWhite, basalt.sliverBlue)
+    } else {
+        listOf(basalt.warning, basalt.sliverAmber, basalt.info)
+    }
     // Horizon Sliver 渐细暖琥珀→白→天蓝进度光轨（完整保留 ProgressBarRangeInfo 无障碍语义）
     Canvas(
         modifier = Modifier
@@ -1156,14 +1211,14 @@ private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
             .clip(RoundedCornerShape(BasaltRadii.full)),
     ) {
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.16f),
+            color = trackColor,
             cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
         )
         val fillWidth = (size.width * fraction).coerceAtLeast(if (fraction > 0f) size.height else 0f)
         if (fillWidth > 0f) {
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(basalt.sliverAmber, basalt.sliverWhite, basalt.sliverBlue),
+                    colors = sliverColors,
                     startX = 0f,
                     endX = fillWidth,
                 ),

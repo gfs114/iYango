@@ -65,7 +65,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 
-internal const val FALLBACK_VERSION_NAME = "2.2"
+internal const val FALLBACK_VERSION_NAME = "2.2.1"
 
 /** 单次 `HEAD` 竞速测活结果（纯数据模型，便于单测验证排序与坏节点剔除）。 */
 internal data class DownloadProbeResult(
