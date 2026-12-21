@@ -62,6 +62,7 @@ import com.gfs.iyango.core.designsystem.liquidglass.LiquidAlertDialog
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidButton
 import com.gfs.iyango.core.designsystem.motion.motionReveal
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
 import com.gfs.iyango.core.domain.GradeSorter
 import com.gfs.iyango.core.domain.GradeStatisticsCalculator
 import com.gfs.iyango.core.model.GradeRecord
@@ -514,7 +515,7 @@ private fun NoticeBanner(
 ) {
     GlassSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BasaltRadii.row),
         material = GlassMaterial.CONTENT,
     ) {
         Row(
@@ -541,24 +542,24 @@ private fun NoticeBanner(
 private fun UnreadBanner(count: Int, onMarkRead: () -> Unit) {
     val brand = LocalBrand.current
     GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BasaltRadii.row),
         material = GlassMaterial.CONTENT,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(brand.brandSoft.copy(alpha = 0.78f))
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "$count 条成绩有新增或更新",
                 style = MaterialTheme.typography.bodySmall,
-                color = brand.accent,
+                color = brand.onBrandSoft,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onMarkRead) {
-                Text("标为已读", color = brand.accent)
+                Text("标为已读", color = brand.onBrandSoft)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.gfs.iyango.core.designsystem.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,11 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassBackdrop
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.designsystem.tokens.Dimens
 
 /**
@@ -46,15 +51,16 @@ fun SectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val basalt = BasaltTheme.colors
     val body: @Composable () -> Unit = {
-        Column(modifier = Modifier.padding(Dimens.spacingL)) {
+        Column(modifier = Modifier.padding(Dimens.cardPadding)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = basalt.ink,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 action?.invoke()
@@ -67,12 +73,19 @@ fun SectionCard(
         Card(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(Dimens.cardCorner),
+            colors = CardDefaults.cardColors(
+                containerColor = basalt.pebble,
+                contentColor = basalt.ink,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(1.dp, basalt.hairline),
         ) {
             body()
         }
     } else {
         GlassSurface(
             modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(Dimens.cardCorner),
             material = GlassMaterial.CONTENT,
         ) {
             body()

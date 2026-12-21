@@ -79,6 +79,9 @@ import com.gfs.iyango.core.designsystem.component.EmptyState
 import com.gfs.iyango.core.designsystem.component.RefreshNoticeCapsule
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.theme.tabular
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.domain.ExamCountdown
 import com.gfs.iyango.core.domain.ExamPhase
 import com.gfs.iyango.core.model.Exam
@@ -279,7 +282,7 @@ fun ExamListScreen(
     }
 }
 
-/** 考试卡。 */
+/** 考试卡：Basalt Period 22dp 鹅卵石行 + Flight Deck 等宽精密倒计时胶囊。 */
 @Composable
 private fun ExamCard(
     exam: Exam,
@@ -288,22 +291,24 @@ private fun ExamCard(
     onClick: () -> Unit,
 ) {
     val brand = LocalBrand.current
+    val basalt = BasaltTheme.colors
+    val rowShape = RoundedCornerShape(BasaltRadii.row)
     val chipColor = when (phase) {
-        ExamPhase.UPCOMING -> brand.accent
-        ExamPhase.IN_PROGRESS -> MaterialTheme.colorScheme.error
+        ExamPhase.UPCOMING -> brand.onBrandSoft
+        ExamPhase.IN_PROGRESS -> basalt.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val chipBackground = when (phase) {
         ExamPhase.UPCOMING -> brand.brandSoft
-        ExamPhase.IN_PROGRESS -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        ExamPhase.IN_PROGRESS -> basalt.errorContainer
+        else -> basalt.chip
     }
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(16.dp),
+        shape = rowShape,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(rowShape)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -315,7 +320,7 @@ private fun ExamCard(
                     Text(
                         text = exam.subject,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        color = basalt.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -330,7 +335,7 @@ private fun ExamCard(
                 }
                 Text(
                     text = examScheduleText(exam),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val isExamLike = Exam.isExamLikeCategory(exam.type)
@@ -350,7 +355,7 @@ private fun ExamCard(
                                 }
                             }
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -360,15 +365,16 @@ private fun ExamCard(
                     Text(
                         text = "学校考试",
                         style = MaterialTheme.typography.labelSmall,
-                        color = brand.accent,
+                        color = brand.onBrandSoft,
                     )
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Surface(shape = RoundedCornerShape(999.dp), color = chipBackground) {
+            Surface(shape = RoundedCornerShape(BasaltRadii.full), color = chipBackground) {
                 Text(
                     text = countdown,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    fontWeight = FontWeight.SemiBold,
                     color = chipColor,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )

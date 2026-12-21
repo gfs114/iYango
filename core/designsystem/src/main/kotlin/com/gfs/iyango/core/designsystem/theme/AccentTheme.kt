@@ -4,33 +4,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.gfs.iyango.core.designsystem.tokens.BasaltDarkColors
+import com.gfs.iyango.core.designsystem.tokens.BasaltLightColors
 
 /**
- * 主题色预设：6 组浅/深成对的强调色（对应 ui-baseline §1.3）。
+ * 主题色预设：6 组浅/深成对的强调色（含 WCAG AA 4.5:1 明度校准）。
  *
  * @param label 中文展示名，供设置页直接展示。
- * @param light 浅色模式下的 #RRGGBB 强调色。
- * @param dark 深色模式下的 #RRGGBB 强调色。
+ * @param light 浅色模式下的 #RRGGBB 强调色（白底及实心白字均 ≥ 4.5:1）。
+ * @param dark 深色模式下的 #RRGGBB 强调色（深底及实心黑墨均 ≥ 4.5:1）。
  */
 enum class AccentPreset(val label: String, val light: String, val dark: String) {
     CLASSIC("经典橙", "#C2410C", "#F08C4A"),
     AZURE("远峰蓝", "#2563EB", "#5B9BFF"),
-    FOREST("松石绿", "#0F8A5F", "#3DD68C"),
+    FOREST("松石绿", "#0B7A53", "#3DD68C"),
     VIOLET("暮山紫", "#6D4AE0", "#A78BFA"),
-    SAKURA("樱语粉", "#DB2777", "#F472B6"),
-    LAKE("湖光青", "#0E8FA8", "#2AC9DB");
+    SAKURA("樱语粉", "#D1206E", "#F472B6"),
+    LAKE("湖光青", "#0B748A", "#2AC9DB");
 }
 
 /**
- * 品牌色三元组：强调色 + 强调色上的文字墨色 + 15% 洗色底。
- *
- * 派生规则（ui-baseline §1.3）：
- * - onBrand：按 WCAG 相对亮度比较黑墨与白墨，取对比度更高的一个
- *   （黑墨浅色 #182431 / 深色 #0D0D0D，白墨 #FFFFFF）；
- * - brandSoft：accent 以 15% 透明度洗色。
+ * 品牌色四元组：
+ * - [accent]：强调色本身；
+ * - [onBrand]：实心强调色底上的高对比墨色；
+ * - [brandSoft]：15% 洗色底（胶囊/浅底容器）；
+ * - [onBrandSoft]：在 [brandSoft] 浅底容器上保证 WCAG ≥ 4.5:1 的文字/图标色。
  */
-data class BrandColors(val accent: Color, val onBrand: Color, val brandSoft: Color)
+data class BrandColors(
+    val accent: Color,
+    val onBrand: Color,
+    val brandSoft: Color,
+    val onBrandSoft: Color = accent,
+)
 
 /**
  * 品牌色 CompositionLocal：由 [IYangoTheme] 统一提供。
@@ -50,11 +58,14 @@ fun rememberBrand(): BrandColors = LocalBrand.current
 /** brandSoft 洗色透明度（≈ 0x26 / 255）。 */
 private const val BrandSoftAlpha = 0.15f
 
-/** 浅色模式黑墨。 */
-private val InkOnBrandLight = Color(0xFF182431)
+/** WCAG AA 正文最小对比度门槛（留 0.1 余量防浮点误差）。 */
+private const val WcagMinNormalTextContrast = 4.6f
 
-/** 深色模式黑墨。 */
-private val InkOnBrandDark = Color(0xFF0D0D0D)
+/** 浅色模式黑墨（对齐 Basalt Period Ink）。 */
+private val InkOnBrandLight = BasaltLightColors.ink
+
+/** 深色模式黑墨（对齐 Basalt Period Night Paper）。 */
+private val InkOnBrandDark = BasaltDarkColors.paper
 
 /**
  * 解析 #RRGGBB 颜色，容忍大小写与 # 前缀缺失；非法输入返回 null。
@@ -68,8 +79,6 @@ internal fun parseHexColor(hex: String): Color? {
 
 /**
  * 取预设强调色：深色用 preset.dark，浅色用 preset.light。
- *
- * 预设常量必然合法，末级兜底仅防手改常量导致的意外。
  */
 internal fun accentPresetColor(preset: AccentPreset, darkTheme: Boolean): Color =
     parseHexColor(if (darkTheme) preset.dark else preset.light)
@@ -78,12 +87,6 @@ internal fun accentPresetColor(preset: AccentPreset, darkTheme: Boolean): Color 
 
 /**
  * 在任意底色上选取高对比墨色（按 WCAG 相对亮度比较黑墨与白字）。
- *
- * 用于自定义强调色染色的按钮、顶栏文字按钮与选中芯片：这些位置无法依赖
- * Material 的 `onPrimary` 槽位，硬编码白色在高亮度强调色上只有 1.9:1 左右。
- *
- * 早期用 YIQ 亮度阈值判定，在暗色 AZURE/SAKURA/ERROR 一类中低亮强调色上会误选白字
- * （实测仅 2.65–2.80:1），改用真实 WCAG 对比度比较即可根治。
  */
 fun inkOnColor(background: Color, darkTheme: Boolean): Color {
     val ink = if (darkTheme) InkOnBrandDark else InkOnBrandLight
@@ -94,8 +97,39 @@ fun inkOnColor(background: Color, darkTheme: Boolean): Color {
     }
 }
 
+/**
+ * 在 15% 洗色底（`brandSoft` 叠加在卡片表面上）计算满足 WCAG AA（≥ 4.5:1）的文字/图标色。
+ *
+ * 若原强调色已达标则直接保留原色；若未达标，则沿原色相向深墨（浅色模式）或浅白（深色模式）
+ * 线性收敛至刚好越过 4.6:1，兼顾品牌色相与可读性。
+ */
+fun accentOnSoftContainer(
+    accent: Color,
+    darkTheme: Boolean,
+    surface: Color = if (darkTheme) BasaltDarkColors.pebble else BasaltLightColors.pebble,
+    softAlpha: Float = BrandSoftAlpha,
+): Color {
+    val effectiveBg = accent.copy(alpha = softAlpha).compositeOver(surface)
+    if (contrastRatio(accent, effectiveBg) >= WcagMinNormalTextContrast) {
+        return accent
+    }
+    val target = if (darkTheme) BasaltDarkColors.ink else BasaltLightColors.ink
+    var low = 0f
+    var high = 1f
+    repeat(10) {
+        val mid = (low + high) * 0.5f
+        val candidate = lerp(accent, target, mid)
+        if (contrastRatio(candidate, effectiveBg) >= WcagMinNormalTextContrast) {
+            high = mid
+        } else {
+            low = mid
+        }
+    }
+    return lerp(accent, target, high)
+}
+
 /** WCAG 2.x 对比度（1:1 ~ 21:1）。 */
-private fun contrastRatio(a: Color, b: Color): Float {
+internal fun contrastRatio(a: Color, b: Color): Float {
     val la = a.luminance()
     val lb = b.luminance()
     val lighter = maxOf(la, lb)
@@ -104,13 +138,15 @@ private fun contrastRatio(a: Color, b: Color): Float {
 }
 
 /**
- * 由强调色派生品牌色三元组（WCAG 选墨 + 15% 洗色底）。
+ * 由强调色派生品牌色四元组（WCAG 选墨 + 15% 洗色底 + 洗色底高对比文字色）。
  */
 internal fun brandColorsOf(accent: Color, darkTheme: Boolean): BrandColors {
     val onBrand = inkOnColor(accent, darkTheme)
+    val onBrandSoft = accentOnSoftContainer(accent, darkTheme)
     return BrandColors(
         accent = accent,
         onBrand = onBrand,
         brandSoft = accent.copy(alpha = BrandSoftAlpha),
+        onBrandSoft = onBrandSoft,
     )
 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
+import com.gfs.iyango.core.designsystem.theme.tabular
 import com.gfs.iyango.core.designsystem.tokens.Dimens
 
 /**
@@ -32,7 +33,7 @@ fun StatusBadge(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.tabular(),
             modifier = Modifier.padding(
                 horizontal = Dimens.spacingM,
                 vertical = Dimens.spacingXs,

@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.dp
 import com.gfs.iyango.core.designsystem.theme.inkOnColor
+import com.gfs.iyango.core.designsystem.tokens.BasaltDarkColors
+import com.gfs.iyango.core.designsystem.tokens.BasaltLightColors
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.designsystem.tokens.Dimens
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -50,10 +53,11 @@ fun glassContentFillColor(): Color {
     val tier = if (LocalGlassBackdrop.current == null) GlassTier.BASIC else rememberGlassTier()
     val spec = LocalGlassPalette.current.content
     val tint = materialTint(spec, isGlassLightTheme(), tier)
-    return if (tier != GlassTier.BASIC && !LocalGlassHasWallpaper.current) {
-        if (tint.alpha <= 0.004f) Color.Transparent else tint.compositeOver(MaterialTheme.colorScheme.background)
-    } else {
-        tint
+    val basalt = BasaltTheme.colors
+    return when {
+        tint.alpha <= 0.004f -> Color.Transparent
+        !LocalGlassHasWallpaper.current -> basalt.pebble
+        else -> tint
     }
 }
 
@@ -140,17 +144,34 @@ fun GlassSurface(
         MaterialTheme.colorScheme.onSurface
     }
 
+    val currentBasalt = BasaltTheme.colors
+    val basalt = if (currentBasalt.isDark == !isLight) {
+        currentBasalt
+    } else {
+        if (isLight) BasaltLightColors else BasaltDarkColors
+    }
+
     if (backdrop == null || tier == GlassTier.BASIC) {
-        val fallbackColor = if (tintColor.isSpecified) {
-            tintColor.copy(alpha = 0.90f)
-        } else {
-            tint
+        val isZeroGlass = !tintColor.isSpecified && tint.alpha <= 0.004f
+        val fallbackColor = when {
+            tintColor.isSpecified -> tintColor.copy(alpha = 0.92f)
+            isZeroGlass -> Color.Transparent
+            material == GlassMaterial.CONTENT -> basalt.pebble
+            material == GlassMaterial.CONTROL -> basalt.pebble
+            else -> tint
+        }
+        val fallbackBorder = when {
+            isZeroGlass || tintColor.isSpecified -> null
+            material == GlassMaterial.CONTENT -> BorderStroke(1.dp, basalt.hairline)
+            material == GlassMaterial.CONTROL -> BorderStroke(1.dp, basalt.outline)
+            else -> null
         }
         Surface(
             modifier = if (layerBlock != null) modifier.graphicsLayer(layerBlock) else modifier,
             shape = shape,
             color = fallbackColor,
             contentColor = defaultContentColor,
+            border = fallbackBorder,
         ) {
             Box {
                 content()
@@ -159,25 +180,21 @@ fun GlassSurface(
         return
     }
 
-    // P1 优化：无壁纸时 L0 仅为纯色主题基底，CONTENT 卡片对纯色做模糊与折射在视觉上与
-    // 「主题基底叠加 tint 蒙层 + 细高光描边」完全等价，直接走轻量 Surface 避免逐项离屏开销。
+    // 无壁纸时 CONTENT 卡片直接呈现 Basalt Period 纯白/暗炭鹅卵石表面 + 1dp 细边，零投影、零离屏开销；
+    // 开启壁纸时切入下方真实液态玻璃管线（浅色对齐 Pearl Lagoon 白雾面纱，深色对齐 Horizon Sliver 午夜黑玻璃）。
     if (material == GlassMaterial.CONTENT && !hasWallpaper && exportedBackdrop == null) {
         val themeBackground = MaterialTheme.colorScheme.background
+        val isZeroGlass = !tintColor.isSpecified && tint.alpha <= 0.004f
         val contentSurfaceColor = when {
-            tintColor.isSpecified -> tintColor.copy(alpha = 0.75f).compositeOver(themeBackground)
-            tint.alpha <= 0.004f -> Color.Transparent
-            else -> tint.compositeOver(themeBackground)
+            tintColor.isSpecified -> tintColor.copy(alpha = 0.85f).compositeOver(themeBackground)
+            isZeroGlass -> Color.Transparent
+            else -> basalt.pebble
         }
-        val edgeBorder = remember(spec.edgeWidthDp, spec.edgeAlpha, isLight) {
-            if (spec.edgeAlpha <= 0.004f || spec.edgeWidthDp <= 0.01f) {
+        val edgeBorder = remember(spec.edgeWidthDp, spec.edgeAlpha, basalt.hairline, isZeroGlass, tintColor) {
+            if (isZeroGlass || tintColor.isSpecified || spec.edgeAlpha <= 0.004f || spec.edgeWidthDp <= 0.01f) {
                 null
             } else {
-                val borderColor = if (isLight) {
-                    Color.Black.copy(alpha = (spec.edgeAlpha * 0.25f).coerceAtMost(0.10f))
-                } else {
-                    Color.White.copy(alpha = spec.edgeAlpha.coerceAtMost(0.22f))
-                }
-                BorderStroke(spec.edgeWidthDp.dp, borderColor)
+                BorderStroke(1.dp, basalt.hairline)
             }
         }
         Surface(

@@ -35,12 +35,14 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangularShape
+import com.gfs.iyango.core.designsystem.theme.accentOnSoftContainer
 import com.gfs.iyango.core.designsystem.theme.inkOnColor
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 
 private val DefaultButtonShape: Shape = Capsule()
 private val DefaultButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
 private val CompactButtonMinWidth = 64.dp
-private val DefaultButtonMinHeight = 40.dp
+private val DefaultButtonMinHeight = 44.dp
 
 /**
  * 液态玻璃主操作按钮（对齐 Kyant0 LiquidButton）：
@@ -116,11 +118,16 @@ fun LiquidTonalButton(
     enabled: Boolean = true,
     shape: Shape = DefaultButtonShape,
     tintColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = tintColor,
+    contentColor: Color = Color.Unspecified,
     contentPadding: PaddingValues = DefaultButtonPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val resolvedTint = if (tintColor.isSpecified) tintColor else MaterialTheme.colorScheme.primary
+    val resolvedContent = if (contentColor.isSpecified) {
+        contentColor
+    } else {
+        accentOnSoftContainer(resolvedTint, darkTheme = !isGlassLightTheme(), softAlpha = 0.16f)
+    }
     LiquidButtonImpl(
         onClick = onClick,
         modifier = modifier,
@@ -128,8 +135,8 @@ fun LiquidTonalButton(
         shape = shape,
         tintColor = Color.Unspecified,
         surfaceTintColor = resolvedTint.copy(alpha = 0.16f),
-        border = BorderStroke(0.6.dp, resolvedTint.copy(alpha = if (enabled) 0.32f else 0.14f)),
-        contentColor = contentColor,
+        border = BorderStroke(0.75.dp, resolvedTint.copy(alpha = if (enabled) 0.30f else 0.14f)),
+        contentColor = resolvedContent,
         contentPadding = contentPadding,
         content = content,
     )
@@ -164,6 +171,7 @@ private fun LiquidButtonImpl(
     }
     val hasPrimaryTint = tintColor.isSpecified && enabled
 
+    val basalt = BasaltTheme.colors
     val interactiveMod = modifier
         .defaultMinSize(minWidth = CompactButtonMinWidth, minHeight = DefaultButtonMinHeight)
         .clip(shape)
@@ -189,9 +197,13 @@ private fun LiquidButtonImpl(
     val hasOpticalEffect = hasWallpaper &&
         (spec.blurDp > 0.01f || (tier == GlassTier.FULL && spec.lensWidthDp > 0.01f && spec.lensHeightDp > 0.01f))
     if (tier == GlassTier.BASIC || !hasOpticalEffect) {
+        val isZeroGlass = spec.tintAlphaLight <= 0.004f && spec.tintAlphaDark <= 0.004f &&
+            spec.tier0AlphaLight <= 0.004f && spec.tier0AlphaDark <= 0.004f
         val fallbackBg = when {
-            hasPrimaryTint -> tintColor.copy(alpha = if (tier == GlassTier.BASIC) 1f else 0.88f)
+            hasPrimaryTint -> tintColor.copy(alpha = if (tier == GlassTier.BASIC || !hasWallpaper) 1f else 0.88f)
             surfaceTintColor.isSpecified -> surfaceTintColor
+            isZeroGlass -> Color.Transparent
+            !hasWallpaper -> basalt.pebble
             else -> {
                 val base = if (isLight) GlassTokens.tintLight else GlassTokens.tintDark
                 val a = if (tier == GlassTier.BASIC) {

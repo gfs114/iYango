@@ -73,10 +73,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gfs.iyango.core.designsystem.liquidglass.LocalGlassHasWallpaper
 import com.gfs.iyango.core.designsystem.motion.AppHaptic
 import com.gfs.iyango.core.designsystem.motion.LocalMotionEnabled
 import com.gfs.iyango.core.designsystem.motion.rememberAppHaptics
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.core.model.BottomBarStyle
 import com.gfs.iyango.feature.main.liquidglass.LiquidBottomTab
@@ -226,12 +228,13 @@ private fun MaterialNativeBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalBrand.current.accent
+    val basalt = BasaltTheme.colors
     val colors = MaterialTheme.colorScheme
     val haptics = rememberAppHaptics()
 
     NavigationBar(
         modifier = modifier.fillMaxWidth(),
-        containerColor = colors.surfaceContainer,
+        containerColor = basalt.paper,
         tonalElevation = 0.dp,
         windowInsets = if (applySystemInsets) {
             WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
@@ -286,6 +289,7 @@ private fun ExpressiveFloatingBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalBrand.current.accent
+    val basalt = BasaltTheme.colors
     val colors = MaterialTheme.colorScheme
     val motionEnabled = LocalMotionEnabled.current
     val haptics = rememberAppHaptics()
@@ -306,13 +310,13 @@ private fun ExpressiveFloatingBottomBar(
     ) {
         Surface(
             shape = pillShape,
-            color = colors.surfaceContainerHigh,
-            shadowElevation = 6.dp,
-            tonalElevation = 2.dp,
+            color = basalt.pebble,
+            shadowElevation = if (basalt.isDark) 0.dp else 8.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ExpressiveFloatingBarHeight)
-                .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), pillShape),
+                .border(1.dp, basalt.outline.copy(alpha = 0.65f), pillShape),
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -403,6 +407,7 @@ private fun MinimalCompactBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalBrand.current.accent
+    val basalt = BasaltTheme.colors
     val colors = MaterialTheme.colorScheme
     val motionEnabled = LocalMotionEnabled.current
     val haptics = rememberAppHaptics()
@@ -423,18 +428,26 @@ private fun MinimalCompactBottomBar(
     ) {
         Surface(
             shape = outerShape,
-            color = colors.surfaceContainerHigh,
-            shadowElevation = 5.dp,
-            tonalElevation = 1.dp,
+            color = basalt.pebble,
+            shadowElevation = if (basalt.isDark) 0.dp else 6.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .height(MinimalCompactBarHeight)
-                .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), outerShape),
+                .border(1.dp, basalt.outline.copy(alpha = 0.65f), outerShape),
         ) {
             Row(
                 modifier = Modifier
                     .padding(horizontal = 6.dp, vertical = 4.dp)
                     .selectableGroup()
-                    .then(if (motionEnabled) Modifier.animateContentSize(tween(220)) else Modifier),
+                    .then(
+                        if (motionEnabled) {
+                            Modifier.animateContentSize(
+                                spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -516,11 +529,18 @@ private fun FrostedDockedBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalBrand.current.accent
+    val basalt = BasaltTheme.colors
     val colors = MaterialTheme.colorScheme
     val motionEnabled = LocalMotionEnabled.current
+    val hasWallpaper = LocalGlassHasWallpaper.current
     val haptics = rememberAppHaptics()
     val isLight = colors.background.luminance() >= 0.5f
-    val barBg = colors.surface.copy(alpha = if (isLight) 0.86f else 0.82f)
+    // 无壁纸时贴合 Basalt Period 纸面底栏；有壁纸时浅色取 Pearl Lagoon 白雾、深色取 Horizon Sliver 炭黑。
+    val barBg = when {
+        !hasWallpaper -> basalt.paper
+        isLight -> Color.White.copy(alpha = 0.80f)
+        else -> basalt.horizonSurface.copy(alpha = 0.84f)
+    }
 
     Column(
         modifier = modifier
@@ -529,7 +549,7 @@ private fun FrostedDockedBottomBar(
     ) {
         HorizontalDivider(
             thickness = 0.5.dp,
-            color = colors.outlineVariant.copy(alpha = 0.55f),
+            color = if (hasWallpaper) basalt.hairline.copy(alpha = 0.65f) else Color.Transparent,
         )
         Row(
             modifier = Modifier

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidSlider
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
+import com.gfs.iyango.core.designsystem.theme.tabular
 
 /**
  * 统一开关设置行：整行 48dp 可点击区域，开关自身携带无障碍名称与 Switch 语义。
@@ -39,7 +40,7 @@ fun SettingSwitchRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             modifier = Modifier.weight(1f),
         )
         LiquidToggle(
@@ -77,11 +78,11 @@ fun SettingSliderRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             )
             Text(
                 text = valueLabel,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

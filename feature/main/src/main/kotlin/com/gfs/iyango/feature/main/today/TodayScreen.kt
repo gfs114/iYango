@@ -2,24 +2,31 @@ package com.gfs.iyango.feature.main.today
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,8 +38,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -42,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -60,7 +73,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -97,6 +116,10 @@ import com.gfs.iyango.core.designsystem.motion.motionReveal
 import com.gfs.iyango.core.designsystem.theme.CourseSwatch
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.theme.tabular
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltSpacing
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.model.HomeModule
 import com.gfs.iyango.core.model.HomePreferences
 import com.gfs.iyango.core.model.HomeShortcut
@@ -525,18 +548,21 @@ internal fun TodayReadyContent(
                             title = homeModuleTitle(id),
                             trailing = if (id == HomeModule.TODAY.id) {
                                 {
-                                    val brand = LocalBrand.current
+                                    val basalt = BasaltTheme.colors
                                     Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = brand.brandSoft,
-                                        modifier = Modifier.clickable(onClick = onOpenBriefing),
+                                        shape = RoundedCornerShape(BasaltRadii.full),
+                                        color = basalt.pebble,
+                                        border = BorderStroke(1.dp, basalt.outline),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(BasaltRadii.full))
+                                            .clickable(onClick = onOpenBriefing),
                                     ) {
                                         Text(
                                             text = "今日简报",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = brand.accent,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = basalt.ink,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         )
                                     }
                                 }
@@ -584,41 +610,44 @@ internal fun TodayReadyContent(
 @Composable
 private fun UpcomingExamsSection(exams: List<UpcomingExam>, onClick: () -> Unit) {
     val brand = LocalBrand.current
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
+    val rowShape = RoundedCornerShape(BasaltRadii.row)
     if (exams.isEmpty()) {
         GlassSurface(
             material = GlassMaterial.CONTENT,
-            shape = RoundedCornerShape(16.dp),
+            shape = cardShape,
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(cardShape)
                 .clickable(onClick = onClick),
         ) {
             Text(
                 text = "近期没有考试安排",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(BasaltSpacing.cardPadding),
             )
         }
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BasaltSpacing.rowGap)) {
         exams.forEach { item ->
             GlassSurface(
                 material = GlassMaterial.CONTENT,
-                shape = RoundedCornerShape(12.dp),
+                shape = rowShape,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(rowShape)
                     .clickable(onClick = onClick),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = item.exam.subject,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -636,18 +665,18 @@ private fun UpcomingExamsSection(exams: List<UpcomingExam>, onClick: () -> Unit)
                                     append(item.exam.location)
                                 }
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Surface(shape = RoundedCornerShape(999.dp), color = brand.brandSoft) {
+                    Surface(shape = RoundedCornerShape(BasaltRadii.full), color = brand.brandSoft) {
                         Text(
                             text = item.countdown,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = brand.accent,
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = brand.onBrandSoft,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -657,35 +686,38 @@ private fun UpcomingExamsSection(exams: List<UpcomingExam>, onClick: () -> Unit)
     }
 }
 
-/** 资料卡（§2.1）。 */
+/** 资料卡（§2.1）：Basalt Period 28dp 鹅卵石卡 + 44dp 玄武岩圆形徽标。 */
 @Composable
 private fun ProfileCard(state: TodayUiState.Ready, onClick: () -> Unit) {
+    val basalt = BasaltTheme.colors
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
     val connection = state.connection?.takeUnless { it.status == SchoolConnectionStatus.LOGGED_OUT }
     val name = connection?.profile?.displayName?.takeIf { it.isNotBlank() }
         ?: connection?.maskedAccount?.takeIf { it.isNotBlank() } ?: "同学"
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(16.dp),
+        shape = cardShape,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(cardShape)
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(BasaltSpacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "${greetingText(state.now.hour)}，$name",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = basalt.ink,
                 )
                 val holiday = state.todayHoliday
                 if (holiday != null || state.isTemporaryDay) {
-                    val badgeColor = when {
-                        state.isTemporaryDay -> MaterialTheme.colorScheme.primary
-                        holiday?.isOffDay == true -> Color(0xFF16A34A)
-                        else -> Color(0xFFD97706)
+                    val (badgeBg, badgeInk) = when {
+                        state.isTemporaryDay -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                        holiday?.isOffDay == true -> basalt.successContainer to basalt.onSuccessContainer
+                        else -> basalt.warningContainer to basalt.onWarningContainer
                     }
                     val badgeLabel = when {
                         state.isTemporaryDay -> "调休补课中"
@@ -694,23 +726,33 @@ private fun ProfileCard(state: TodayUiState.Ready, onClick: () -> Unit) {
                         else -> ""
                     }
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = badgeColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(BasaltRadii.full),
+                        color = badgeBg,
                     ) {
                         Text(
                             text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = badgeInk,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                         )
                     }
                 }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "教务账号",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(basalt.basalt),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "教务账号",
+                    tint = basalt.onBasalt,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -729,23 +771,24 @@ private fun TodayCoursesSection(
     onRestoreTemporaryDay: (Long, LocalDate) -> Unit = { _, _ -> },
     onOpenCompare: () -> Unit = {},
 ) {
+    val basalt = BasaltTheme.colors
     val todayOccurrences = remember(state.todayRows) { state.todayRows.map { it.occurrence } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BasaltSpacing.rowGap)) {
         val holiday = state.todayHoliday
         if (holiday != null && !holiday.isOffDay && !state.isTemporaryDay) {
             GlassSurface(
                 material = GlassMaterial.CONTENT,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BasaltRadii.panel),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "${holiday.name}调休补课",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFFD97706),
+                        color = basalt.warning,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -764,18 +807,18 @@ private fun TodayCoursesSection(
         } else if (state.isTemporaryDay) {
             GlassSurface(
                 material = GlassMaterial.CONTENT,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BasaltRadii.row),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "当日已使用临时替换课表",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = LocalBrand.current.onBrandSoft,
                     )
                     androidx.compose.material3.TextButton(
                         onClick = { onRestoreTemporaryDay(state.timetable.id, state.today) },
@@ -830,6 +873,10 @@ internal fun HomeTimingCard(
     HomeTimingCard(stable = timing, liveState = rememberUpdatedState(timing), dayOccurrences = dayOccurrences, onClick = onClick)
 }
 
+/**
+ * 首页核心聚焦卡：融合 Basalt Period 34dp 玄武岩主碑 + Horizon Sliver 渐细光弧
+ * + Flight Deck 精密等宽倒计时仪表，作为首页唯一深色视觉锚点。
+ */
 @Composable
 private fun HomeTimingCard(
     stable: TodayCourseTiming,
@@ -837,80 +884,260 @@ private fun HomeTimingCard(
     dayOccurrences: List<CourseOccurrence>,
     onClick: () -> Unit,
 ) {
+    val basalt = BasaltTheme.colors
     val timing = stable
     val occurrence = timing.current ?: timing.next
+    val inClass = timing.current != null
     val transferWarning = remember(dayOccurrences, timing.current, timing.next) {
         BuildingTransferDetector.detectForTiming(dayOccurrences, timing)
     }
     val timeFormatter = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm") }
     val source = remember(occurrence?.occurrenceId, occurrence?.date) { MutableInteractionSource() }
     val indication = if (LocalMotionEnabled.current) LocalIndication.current else null
-    val titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-    val detailSource = rememberCourseDetailSource(occurrence?.course, occurrence?.occurrenceId,
-        glassContentFillColor(), MaterialTheme.colorScheme.onSurface, titleStyle, 16.dp)
-    val focus = Triple(occurrence?.occurrenceId, occurrence?.date, timing.current != null)
-    GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().then(detailSource.cardModifier)) {
-        Column(Modifier.padding(16.dp).motionReveal(focus), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(homeTimingTitle(timing), style = MaterialTheme.typography.labelLarge, color = LocalBrand.current.accent,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    contentDescription = listOfNotNull(homeTimingTitle(timing), occurrence?.course?.name).joinToString("，")
-                })
-            Column(Modifier.fillMaxWidth().clickable(
-                enabled = occurrence != null, interactionSource = source, indication = indication,
-                onClick = { detailSource.select(); onClick() },
-            ).motionPress(source, enabled = occurrence != null),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (occurrence != null) {
-                Text(occurrence.course.name, modifier = detailSource.titleModifier, style = titleStyle)
-                val location = listOf(occurrence.course.classroom, occurrence.course.teacher).filter { it.isNotBlank() }.joinToString("\n")
-                if (location.isNotEmpty()) Text(location, style = MaterialTheme.typography.bodyMedium)
-                val start = TodayCourseTiming.startAt(occurrence)
-                val end = TodayCourseTiming.endAt(occurrence)
-                Text("${occurrence.date.monthValue}月${occurrence.date.dayOfMonth}日 ${start.format(timeFormatter)}-${end.format(timeFormatter)}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (timing.current != null) "距下课" else "距上课", style = MaterialTheme.typography.bodyMedium)
-                    // 只有秒级文本会随 tick 重组，卡片其余部分保持稳定。
-                    HomeCountdownText(liveState)
+    val slabShape = RoundedCornerShape(BasaltRadii.slab)
+    val titleStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+    val detailSource = rememberCourseDetailSource(
+        occurrence?.course,
+        occurrence?.occurrenceId,
+        basalt.slabMid,
+        Color.White,
+        titleStyle,
+        BasaltRadii.slab,
+    )
+    val focus = Triple(occurrence?.occurrenceId, occurrence?.date, inClass)
+    val slabBrush = remember(basalt.slabTop, basalt.slabMid, basalt.slabLow) {
+        Brush.linearGradient(
+            colors = listOf(basalt.slabTop, basalt.slabMid, basalt.slabLow),
+            start = Offset(Float.POSITIVE_INFINITY, 0f),
+            end = Offset(0f, Float.POSITIVE_INFINITY),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(detailSource.cardModifier)
+            .shadow(
+                elevation = if (basalt.isDark) 0.dp else 10.dp,
+                shape = slabShape,
+                ambientColor = Color.Black.copy(alpha = 0.16f),
+                spotColor = Color.Black.copy(alpha = 0.18f),
+            )
+            .clip(slabShape)
+            .background(slabBrush)
+            .border(1.dp, basalt.slabRim, slabShape),
+    ) {
+        // Horizon Sliver 暖琥珀微光（仅正在上课或即将上课时在右上角轻微晕开）
+        if (occurrence != null) {
+            val glowColor = if (inClass) basalt.horizonGlowWarm else basalt.horizonGlowCool
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowColor, Color.Transparent),
+                        center = Offset(size.width * 0.86f, size.height * 0.12f),
+                        radius = size.width * 0.65f,
+                    ),
+                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.86f, size.height * 0.12f),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = BasaltSpacing.cardPadding, vertical = 22.dp)
+                .motionReveal(focus),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Flight Deck 实时状态脉冲点
+                    if (inClass) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(basalt.liveDot)
+                                .border(1.5.dp, Color.White, CircleShape),
+                        )
+                    }
+                    Text(
+                        text = homeTimingTitle(timing),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.68f),
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = listOfNotNull(homeTimingTitle(timing), occurrence?.course?.name).joinToString("，")
+                        },
+                    )
                 }
-                if (timing.current != null) key(occurrence.occurrenceId, occurrence.date, occurrence.startMinute, occurrence.endMinute) {
-                    HomeCourseProgress(liveState)
+                // Basalt Period 扁平双色几何徽章（纯白 + 暖灰 + 炭黑细线）
+                BasaltTimingEmblem(
+                    emblemGrey = basalt.emblemGrey,
+                    detailInk = basalt.slabMid,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(BasaltRadii.row))
+                    .clickable(
+                        enabled = occurrence != null,
+                        interactionSource = source,
+                        indication = indication,
+                        onClick = { detailSource.select(); onClick() },
+                    )
+                    .motionPress(source, enabled = occurrence != null),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (occurrence != null) {
+                    Text(
+                        text = occurrence.course.name,
+                        modifier = detailSource.titleModifier,
+                        style = titleStyle,
+                        color = Color.White,
+                    )
+                    val location = listOf(occurrence.course.classroom, occurrence.course.teacher)
+                        .filter { it.isNotBlank() }
+                        .joinToString("\n")
+                    if (location.isNotEmpty()) {
+                        Text(
+                            text = location,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                    val start = TodayCourseTiming.startAt(occurrence)
+                    val end = TodayCourseTiming.endAt(occurrence)
+                    Text(
+                        text = "${occurrence.date.monthValue}月${occurrence.date.dayOfMonth}日 ${start.format(timeFormatter)}-${end.format(timeFormatter)}",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = Color.White.copy(alpha = 0.58f),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (inClass) "距下课" else "距上课",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.62f),
+                            )
+                            // 只有秒级文本会随 tick 重组，卡片其余部分保持稳定。
+                            HomeCountdownText(liveState, accentOnSlab = inClass)
+                        }
+                        // Basalt Period 白色胶囊 CTA（玄武岩主碑上的标志性高对比按钮）
+                        Surface(
+                            shape = RoundedCornerShape(BasaltRadii.full),
+                            color = basalt.ctaOnSlabFill,
+                            contentColor = basalt.ctaOnSlabInk,
+                        ) {
+                            Text(
+                                text = "查看详情",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = basalt.ctaOnSlabInk,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                    if (inClass) key(occurrence.occurrenceId, occurrence.date, occurrence.startMinute, occurrence.endMinute) {
+                        HomeCourseProgress(liveState)
+                    }
                 }
-            }
-            if (timing.overlappingCount > 1) Text("同时有 ${timing.overlappingCount} 门课程进行中", style = MaterialTheme.typography.bodySmall)
-            if (timing.unknownTimeCount > 0) Text("另有 ${timing.unknownTimeCount} 门课程时间待确认", style = MaterialTheme.typography.bodySmall)
-            if (timing.current != null && timing.next != null) {
-                val next = requireNotNull(timing.next)
-                Text("下一门：${next.course.name} ${next.date.monthValue}月${next.date.dayOfMonth}日 ${TodayCourseTiming.startAt(next).format(timeFormatter)}-${TodayCourseTiming.endAt(next).format(timeFormatter)}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            transferWarning?.let { warning ->
-                BuildingTransferPill(warning = warning, showGap = true)
-            }
+                if (timing.overlappingCount > 1) {
+                    Text(
+                        text = "同时有 ${timing.overlappingCount} 门课程进行中",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                if (timing.unknownTimeCount > 0) {
+                    Text(
+                        text = "另有 ${timing.unknownTimeCount} 门课程时间待确认",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                if (inClass && timing.next != null) {
+                    val next = requireNotNull(timing.next)
+                    Text(
+                        text = "下一门：${next.course.name} ${next.date.monthValue}月${next.date.dayOfMonth}日 ${TodayCourseTiming.startAt(next).format(timeFormatter)}-${TodayCourseTiming.endAt(next).format(timeFormatter)}",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = Color.White.copy(alpha = 0.62f),
+                    )
+                }
+                transferWarning?.let { warning ->
+                    BuildingTransferPill(warning = warning, showGap = true, onDarkSlab = true)
+                }
             }
         }
     }
 }
 
+/** Basalt Period 扁平双色几何徽标（纯白 + 暖灰 + 炭黑细线，零渐变零外描边）。 */
 @Composable
-private fun HomeCountdownText(liveState: State<TodayCourseTiming>) {
+private fun BasaltTimingEmblem(
+    emblemGrey: Color,
+    detailInk: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(width = 36.dp, height = 32.dp)) {
+        // 右侧竖向灰胶囊
+        drawRoundRect(
+            color = emblemGrey,
+            topLeft = Offset(size.width * 0.48f, size.height * 0.06f),
+            size = Size(size.width * 0.44f, size.height * 0.88f),
+            cornerRadius = CornerRadius(size.width * 0.22f, size.width * 0.22f),
+        )
+        // 左侧纯白圆形时盘
+        val r = size.height * 0.36f
+        val center = Offset(size.width * 0.36f, size.height * 0.56f)
+        drawCircle(color = Color.White, radius = r, center = center)
+        // 单条炭黑指针与圆心点
+        drawLine(
+            color = detailInk,
+            start = center,
+            end = Offset(center.x + r * 0.45f, center.y - r * 0.38f),
+            strokeWidth = 2.2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawCircle(color = detailInk, radius = 2.dp.toPx(), center = center)
+    }
+}
+
+@Composable
+private fun HomeCountdownText(
+    liveState: State<TodayCourseTiming>,
+    accentOnSlab: Boolean = false,
+) {
+    val basalt = BasaltTheme.colors
     // No live-region semantics: TalkBack reads this value on demand, never every second.
-    Text(homeCountdownText(liveState.value), style = MaterialTheme.typography.headlineSmall.copy(
-        fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+    Text(
+        text = homeCountdownText(liveState.value),
+        style = MaterialTheme.typography.displaySmall.tabular(),
+        color = if (accentOnSlab) basalt.horizonCountdown else Color.White,
+    )
 }
 
 @Composable
 private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
+    val basalt = BasaltTheme.colors
     val timing = liveState.value
-    val target = timing.progress.toFloat()
+    val target = timing.progress.toFloat().coerceIn(0f, 1f)
     val progress = if (LocalMotionEnabled.current) {
         val animation = remember { Animatable(target) }
         var previousTick by remember { mutableStateOf(timing.now) }
         val elapsed = java.time.Duration.between(previousTick, timing.now)
-        // Only interpolate consecutive second ticks. A clock correction or a resumed
-        // projection gets its real value on the very first frame.
         val consecutive = !elapsed.isNegative && elapsed <= java.time.Duration.ofSeconds(2)
         LaunchedEffect(timing.now, target) {
             previousTick = timing.now
@@ -919,12 +1146,35 @@ private fun HomeCourseProgress(liveState: State<TodayCourseTiming>) {
         }
         animation.takeIf { consecutive }
     } else null
-    androidx.compose.material3.LinearProgressIndicator(
-        progress = { progress?.value ?: target }, modifier = Modifier.fillMaxWidth(),
-    )
+    val fraction = (progress?.value ?: target).coerceIn(0f, 1f)
+    // Horizon Sliver 渐细暖琥珀→白→天蓝进度光轨（完整保留 ProgressBarRangeInfo 无障碍语义）
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .progressSemantics(fraction)
+            .clip(RoundedCornerShape(BasaltRadii.full)),
+    ) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.16f),
+            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+        )
+        val fillWidth = (size.width * fraction).coerceAtLeast(if (fraction > 0f) size.height else 0f)
+        if (fillWidth > 0f) {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(basalt.sliverAmber, basalt.sliverWhite, basalt.sliverBlue),
+                    startX = 0f,
+                    endX = fillWidth,
+                ),
+                size = Size(fillWidth, size.height),
+                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+            )
+        }
+    }
 }
 
-/** courseRow（§2.4）：时间列 48 + 圆点 + 名称/教室/教师 + chevron。 */
+/** courseRow（§2.4）：Basalt Pebble Row 22dp + Flight Deck 等宽时刻列 + 裁剪防方角水波纹。 */
 @Composable
 private fun CourseRow(
     row: OccurrenceRow,
@@ -933,9 +1183,10 @@ private fun CourseRow(
     onClick: () -> Unit,
 ) {
     val dark = isDarkTheme()
+    val rowShape = RoundedCornerShape(BasaltRadii.row)
     val source = rememberCourseDetailSource(
         row.occurrence.course, row.occurrence.occurrenceId, glassContentFillColor(),
-        MaterialTheme.colorScheme.onSurface, MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), 12.dp,
+        MaterialTheme.colorScheme.onSurface, MaterialTheme.typography.titleMedium, BasaltRadii.row,
     )
     val swatch = CourseSwatch.forCourse(
         row.occurrence.course.color,
@@ -946,37 +1197,44 @@ private fun CourseRow(
     )
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(12.dp),
+        shape = rowShape,
         modifier = Modifier
             .fillMaxWidth()
             .then(source.cardModifier)
+            .clip(rowShape)
             .clickable { source.select(); onClick() },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 66.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.width(48.dp)) {
-                Text(row.startText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Column(Modifier.width(50.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    row.endText,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = row.startText,
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = row.endText,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Box(
                 Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
+                    .size(width = 4.dp, height = 28.dp)
+                    .clip(RoundedCornerShape(BasaltRadii.full))
                     .background(swatch.ink),
             )
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = row.occurrence.course.name,
                     modifier = source.titleModifier,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -987,16 +1245,16 @@ private fun CourseRow(
                 if (detail.isNotEmpty()) {
                     Text(
                         detail,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 row.transferWarning?.let { warning ->
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     BuildingTransferPill(warning = warning)
                 }
                 row.outdoorWeather?.let { alert ->
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     OutdoorWeatherPill(alert = alert)
                 }
             }
@@ -1013,23 +1271,24 @@ private fun CourseRow(
 private fun BuildingTransferPill(
     warning: BuildingTransferWarning,
     showGap: Boolean = false,
+    onDarkSlab: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val dark = isDarkTheme()
-    val fill = if (dark) Color(0xFFF59E0B).copy(alpha = 0.20f) else Color(0xFFD97706).copy(alpha = 0.14f)
-    val ink = if (dark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val basalt = BasaltTheme.colors
+    val fill = if (onDarkSlab) basalt.sliverAmber.copy(alpha = 0.22f) else basalt.warningContainer
+    val ink = if (onDarkSlab) Color(0xFFFCD34D) else basalt.onWarningContainer
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(BasaltRadii.full),
         color = fill,
         modifier = modifier,
     ) {
         Text(
             text = if (showGap) warning.detailLabel else warning.label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabular(),
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         )
     }
 }
@@ -1039,22 +1298,14 @@ private fun OutdoorWeatherPill(
     alert: OutdoorWeatherAlert,
     modifier: Modifier = Modifier,
 ) {
-    val dark = isDarkTheme()
+    val basalt = BasaltTheme.colors
     val (fill, ink) = when (alert.severity) {
-        OutdoorWeatherSeverity.WARNING -> {
-            if (dark) Color(0xFFEF4444).copy(alpha = 0.22f) to Color(0xFFFCA5A5)
-            else Color(0xFFDC2626).copy(alpha = 0.12f) to Color(0xFFB91C1C)
-        }
-        OutdoorWeatherSeverity.ADVISORY -> {
-            if (dark) Color(0xFFF59E0B).copy(alpha = 0.20f) to Color(0xFFFCD34D)
-            else Color(0xFFD97706).copy(alpha = 0.14f) to Color(0xFFB45309)
-        }
-        OutdoorWeatherSeverity.NORMAL -> {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) to MaterialTheme.colorScheme.onPrimaryContainer
-        }
+        OutdoorWeatherSeverity.WARNING -> basalt.errorContainer to basalt.onErrorContainer
+        OutdoorWeatherSeverity.ADVISORY -> basalt.warningContainer to basalt.onWarningContainer
+        OutdoorWeatherSeverity.NORMAL -> basalt.infoContainer to basalt.onInfoContainer
     }
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(BasaltRadii.full),
         color = fill,
         modifier = modifier,
     ) {
@@ -1064,45 +1315,82 @@ private fun OutdoorWeatherPill(
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         )
     }
+}
+
+private fun homeShortcutIcon(shortcut: HomeShortcut): ImageVector = when (shortcut) {
+    HomeShortcut.AI_ASSISTANT -> AiRobotIcon
+    HomeShortcut.SCHEDULE -> Icons.Filled.DateRange
+    HomeShortcut.TIMETABLES -> Icons.AutoMirrored.Filled.List
+    HomeShortcut.COURSES -> Icons.Filled.Edit
+    HomeShortcut.EXAMS -> Icons.Filled.CheckCircle
+    HomeShortcut.GRADES -> Icons.Filled.Star
+    HomeShortcut.CREDIT_PROGRESS -> Icons.Filled.Build
+    HomeShortcut.CLASSROOM -> Icons.Filled.Place
+    HomeShortcut.SCHOOL -> Icons.Filled.Person
+    HomeShortcut.SEMESTER -> Icons.Filled.DateRange
+    HomeShortcut.IMPORT_EXPORT -> Icons.Filled.Refresh
+    HomeShortcut.SETTINGS_BACKUP -> Icons.Filled.Settings
 }
 
 /** Adaptive columns retain empty cells so odd final items never stretch. */
 @Composable
 internal fun QuickTiles(ids: List<String>, onTile: (String) -> Unit) {
     val shortcuts = ids.mapNotNull { id -> HomeShortcut.entries.firstOrNull { it.id == id } }
-    val brand = LocalBrand.current
+    val basalt = BasaltTheme.colors
     val indication = if (LocalMotionEnabled.current) LocalIndication.current else null
-    GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+    GlassSurface(
+        material = GlassMaterial.CONTENT,
+        shape = RoundedCornerShape(BasaltRadii.card),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(14.dp)) {
             val columns = when { maxWidth >= 840.dp -> 4; maxWidth >= 560.dp -> 3; else -> 2 }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (shortcuts.isEmpty()) Text("未设置快捷入口 可在首页设置中添加", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(BasaltSpacing.rowGap)) {
+                if (shortcuts.isEmpty()) {
+                    Text(
+                        "未设置快捷入口",
+                        Modifier.padding(8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 shortcuts.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BasaltSpacing.rowGap)) {
                         repeat(columns) { index ->
                             val shortcut = row.getOrNull(index)
                             if (shortcut == null) Spacer(Modifier.weight(1f)) else key(shortcut.id) {
                                 val source = remember { MutableInteractionSource() }
+                                val tileShape = RoundedCornerShape(BasaltRadii.dayBox)
                                 Row(
-                                    Modifier.weight(1f).height(48.dp)
+                                    Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 50.dp)
                                         .semantics(mergeDescendants = true) { role = Role.Button }
+                                        .clip(tileShape)
+                                        .background(basalt.chip)
                                         .clickable(interactionSource = source, indication = null) { onTile(shortcut.id) }
-                                        .motionPress(source).clip(RoundedCornerShape(12.dp)).background(brand.brandSoft)
-                                        .indication(source, indication).padding(horizontal = 12.dp),
+                                        .motionPress(source)
+                                        .indication(source, indication)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
-                                        imageVector = if (shortcut == HomeShortcut.AI_ASSISTANT) AiRobotIcon else Icons.Filled.Star,
+                                        imageVector = homeShortcutIcon(shortcut),
                                         contentDescription = null,
-                                        tint = brand.accent,
-                                        modifier = Modifier.size(22.dp),
+                                        tint = basalt.ink,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(homeShortcutTitle(shortcut.id), style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = homeShortcutTitle(shortcut.id),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = basalt.ink,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -1113,31 +1401,37 @@ internal fun QuickTiles(ids: List<String>, onTile: (String) -> Unit) {
     }
 }
 
-/** 月历卡（§2.6）。 */
+/** 月历卡（§2.6）：Basalt Period 28dp 鹅卵石卡，今日以 1.5dp 描边圆角方框标示，日期等宽。 */
 @Composable
 private fun MonthCalendarCard(
     state: TodayUiState.Ready,
     paletteLight: List<String> = emptyList(),
     paletteDark: List<String> = emptyList(),
 ) {
+    val basalt = BasaltTheme.colors
     val brand = LocalBrand.current
     val calendar = remember(state.month, state.today) { monthCalendar(state.month, state.today) }
     val dark = isDarkTheme()
-    GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassSurface(
+        material = GlassMaterial.CONTENT,
+        shape = RoundedCornerShape(BasaltRadii.card),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(BasaltSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     monthTitleText(state.month),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.tabular(),
                     fontWeight = FontWeight.Bold,
+                    color = basalt.ink,
                 )
                 Spacer(Modifier.width(8.dp))
-                Surface(shape = RoundedCornerShape(8.dp), color = brand.brandSoft) {
+                Surface(shape = RoundedCornerShape(BasaltRadii.full), color = basalt.chip) {
                     Text(
                         text = if (state.week > 0) "第 ${state.week} 周" else "假期",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = brand.accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = basalt.text,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }
             }
@@ -1159,29 +1453,34 @@ private fun MonthCalendarCard(
                             if (date != null) {
                                 val isToday = date == calendar.today
                                 val hasCourse = date in state.busyDates
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val dayShape = RoundedCornerShape(10.dp)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isToday) brand.accent else Color.Transparent,
+                                            .size(32.dp)
+                                            .clip(dayShape)
+                                            .then(
+                                                if (isToday) {
+                                                    Modifier.border(1.5.dp, basalt.ink, dayShape)
+                                                } else {
+                                                    Modifier
+                                                },
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             date.dayOfMonth.toString(),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isToday) FontWeight.Bold else null,
-                                            color = when {
-                                                isToday -> brand.onBrand
-                                                else -> MaterialTheme.colorScheme.onSurface
-                                            },
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isToday) basalt.ink else basalt.secondary,
                                         )
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .size(3.dp)
+                                            .size(4.dp)
                                             .clip(CircleShape)
                                             .background(
                                                 if (hasCourse) {
@@ -1216,9 +1515,13 @@ private fun TomorrowSection(
     onCourseClick: (OccurrenceRow) -> Unit,
 ) {
     if (state.tomorrowRows.isEmpty()) {
-        GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        GlassSurface(
+            material = GlassMaterial.CONTENT,
+            shape = RoundedCornerShape(BasaltRadii.card),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(BasaltSpacing.cardPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -1229,7 +1532,7 @@ private fun TomorrowSection(
             }
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(BasaltSpacing.rowGap)) {
             state.tomorrowRows.forEach { row ->
                 CourseRow(
                     row = row,
@@ -1325,19 +1628,21 @@ private fun PartnerTodayCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val basalt = BasaltTheme.colors
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
     GlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
         material = GlassMaterial.CONTENT,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(BasaltSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1346,9 +1651,8 @@ private fun PartnerTodayCard(
             ) {
                 Text(
                     text = "双人实时",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = basalt.ink,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1362,15 +1666,23 @@ private fun PartnerTodayCard(
                     }
                 }
             }
+            // 去除卡片套卡片：单层 28dp 鹅卵石卡内以 1dp 细竖线自然分隔两列。
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PartnerSideTile(
                     label = "我",
                     status = summary.myStatus,
                     remainingCount = summary.myRemainingCount,
                     modifier = Modifier.weight(1f),
+                )
+                VerticalDivider(
+                    modifier = Modifier.fillMaxHeight().padding(vertical = 2.dp),
+                    thickness = 1.dp,
+                    color = basalt.hairline,
                 )
                 PartnerSideTile(
                     label = summary.partnerName,
@@ -1390,125 +1702,120 @@ private fun PartnerSideTile(
     remainingCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    val brand = LocalBrand.current
+    Column(
+        modifier = modifier.padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (remainingCount > 0) {
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "余${remainingCount}节",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when (status) {
+            is PartnerSlotStatus.InClass -> {
+                Text(
+                    text = "上课中 剩${status.minutesRemaining}分",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = brand.onBrandSoft,
+                    maxLines = 1,
+                )
+                Text(
+                    text = status.occurrence.course.name,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                if (remainingCount > 0) {
-                    Text(
-                        text = "余${remainingCount}节",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                val meta = buildString {
+                    val room = status.occurrence.course.classroom.trim()
+                    if (room.isNotEmpty()) {
+                        append(room)
+                        append(' ')
+                    }
+                    append(PartnerScheduleCalculator.formatMinute(status.occurrence.startMinute ?: 0))
+                    append('-')
+                    append(PartnerScheduleCalculator.formatMinute(status.occurrence.endMinute ?: 0))
                 }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            when (status) {
-                is PartnerSlotStatus.InClass -> {
-                    Text(
-                        text = "上课中 剩${status.minutesRemaining}分",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = status.occurrence.course.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = buildString {
-                        val room = status.occurrence.course.classroom.trim()
-                        if (room.isNotEmpty()) {
-                            append(room)
-                            append(' ')
-                        }
-                        append(PartnerScheduleCalculator.formatMinute(status.occurrence.startMinute ?: 0))
-                        append('-')
-                        append(PartnerScheduleCalculator.formatMinute(status.occurrence.endMinute ?: 0))
+
+            is PartnerSlotStatus.Upcoming -> {
+                Text(
+                    text = "${status.minutesUntil}分钟后",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = brand.onBrandSoft,
+                    maxLines = 1,
+                )
+                Text(
+                    text = status.occurrence.course.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildString {
+                    val room = status.occurrence.course.classroom.trim()
+                    if (room.isNotEmpty()) {
+                        append(room)
+                        append(' ')
                     }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    append(PartnerScheduleCalculator.formatMinute(status.occurrence.startMinute ?: 0))
+                    append('-')
+                    append(PartnerScheduleCalculator.formatMinute(status.occurrence.endMinute ?: 0))
                 }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
-                is PartnerSlotStatus.Upcoming -> {
-                    Text(
-                        text = "${status.minutesUntil}分钟后",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = status.occurrence.course.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = buildString {
-                        val room = status.occurrence.course.classroom.trim()
-                        if (room.isNotEmpty()) {
-                            append(room)
-                            append(' ')
-                        }
-                        append(PartnerScheduleCalculator.formatMinute(status.occurrence.startMinute ?: 0))
-                        append('-')
-                        append(PartnerScheduleCalculator.formatMinute(status.occurrence.endMinute ?: 0))
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            PartnerSlotStatus.FinishedToday -> {
+                Text(
+                    text = "今日已完结",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
 
-                PartnerSlotStatus.FinishedToday -> {
-                    Text(
-                        text = "今日已完结",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-
-                PartnerSlotStatus.FreeToday -> {
-                    Text(
-                        text = "今日空闲",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+            PartnerSlotStatus.FreeToday -> {
+                Text(
+                    text = "今日空闲",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

@@ -31,6 +31,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.gfs.iyango.core.designsystem.theme.inkOnColor
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangularShape
 
@@ -99,6 +100,7 @@ fun LiquidFilterChip(
         }
     }
 
+    val basalt = BasaltTheme.colors
     val baseMod = modifier
         .defaultMinSize(minHeight = 36.dp)
         .clip(shape)
@@ -117,8 +119,9 @@ fun LiquidFilterChip(
             if (isLight) spec.tintAlphaLight else spec.tintAlphaDark
         }
         val fallbackBg = when {
-            selected -> selectedTintColor.copy(alpha = if (enabled) 0.88f else 0.42f)
+            selected -> selectedTintColor.copy(alpha = if (enabled) 0.94f else 0.42f)
             neutralAlpha <= 0.004f -> Color.Transparent
+            !hasWallpaper -> basalt.pebble.copy(alpha = if (enabled) 1f else 0.55f)
             isLight -> GlassTokens.tintLight.copy(alpha = if (enabled) neutralAlpha else neutralAlpha * 0.5f)
             else -> GlassTokens.tintDark.copy(alpha = if (enabled) neutralAlpha else neutralAlpha * 0.5f)
         }

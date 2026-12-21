@@ -67,60 +67,60 @@ data class GlassMaterialSpec(
  */
 object GlassTokens {
 
-    /** 导航玻璃参数（对齐标准 Apple 液态玻璃：8dp 模糊 + lens(16, 24) + 轻遮罩）。 */
+    /** 导航玻璃参数（融合 Pearl Lagoon 浅色白雾通透与 Horizon Sliver 深色午夜黑玻璃；基础档保持 Dock tier0 对齐）。 */
     val Navigation = GlassMaterialSpec(
         blurDp = 8f,
         lensWidthDp = 16f,
         lensHeightDp = 24f,
-        edgeWidthDp = 0.5f,
+        edgeWidthDp = 0.6f,
         edgeBlurDp = 0.25f,
         edgeAlpha = 0.85f,
-        tintAlphaLight = 0.36f,
-        tintAlphaDark = 0.34f,
+        tintAlphaLight = 0.42f,
+        tintAlphaDark = 0.40f,
         tier0AlphaLight = 0.55f,
         tier0AlphaDark = 0.35f,
     )
 
-    /** 内容玻璃参数（标准液态玻璃：8dp 模糊 + 1:2 轻折射 + 清晰高光）。 */
+    /** 内容玻璃参数（浅色对齐 Pearl Lagoon 38%–46% 白雾面纱 + 1pt 亮边，深色对齐 Horizon Sliver 午夜炭黑玻璃）。 */
     val Content = GlassMaterialSpec(
-        blurDp = 8f,
+        blurDp = 10f,
         lensWidthDp = 14f,
-        lensHeightDp = 28f,
-        edgeWidthDp = 0.5f,
+        lensHeightDp = 26f,
+        edgeWidthDp = 0.75f,
         edgeBlurDp = 0.25f,
-        edgeAlpha = 0.72f,
-        tintAlphaLight = 0.46f,
-        tintAlphaDark = 0.38f,
-        tier0AlphaLight = 0.95f,
-        tier0AlphaDark = 0.88f,
+        edgeAlpha = 0.76f,
+        tintAlphaLight = 0.44f,
+        tintAlphaDark = 0.42f,
+        tier0AlphaLight = 0.96f,
+        tier0AlphaDark = 0.92f,
     )
 
-    /** 控件玻璃参数（对齐 Kyant0 LiquidButton：2dp 轻模糊 + lens(12, 24)）。 */
+    /** 控件玻璃参数（轻模糊 + 清晰折射高光边）。 */
     val Control = GlassMaterialSpec(
-        blurDp = 2f,
+        blurDp = 3f,
         lensWidthDp = 12f,
         lensHeightDp = 24f,
-        edgeWidthDp = 0.5f,
+        edgeWidthDp = 0.6f,
         edgeBlurDp = 0.25f,
         edgeAlpha = 0.90f,
-        tintAlphaLight = 0.30f,
-        tintAlphaDark = 0.26f,
-        tier0AlphaLight = 0.90f,
-        tier0AlphaDark = 0.80f,
+        tintAlphaLight = 0.36f,
+        tintAlphaDark = 0.30f,
+        tier0AlphaLight = 0.94f,
+        tier0AlphaDark = 0.86f,
     )
 
-    /** 浮层玻璃参数（对齐 Kyant0 DialogContent：16dp 模糊 + lens(20, 40) + depthEffect）。 */
+    /** 浮层玻璃参数（强可读性浮层蒙层 + 景深）。 */
     val Overlay = GlassMaterialSpec(
         blurDp = 16f,
         lensWidthDp = 20f,
         lensHeightDp = 40f,
-        edgeWidthDp = 0.6f,
+        edgeWidthDp = 0.75f,
         edgeBlurDp = 0.3f,
         edgeAlpha = 0.85f,
-        tintAlphaLight = 0.60f,
-        tintAlphaDark = 0.42f,
-        tier0AlphaLight = 0.96f,
-        tier0AlphaDark = 0.90f,
+        tintAlphaLight = 0.64f,
+        tintAlphaDark = 0.48f,
+        tier0AlphaLight = 0.98f,
+        tier0AlphaDark = 0.94f,
         depthEffect = true,
     )
 
@@ -133,11 +133,10 @@ object GlassTokens {
     }
 
     /**
-     * 玻璃 tint 底色：亮色用纸白、暗色用纯黑。
-     * 暗色必须是“比背景更暗”的黑玻璃，而不是发灰的色板（与 Dock 玻璃结论一致）。
+     * 玻璃 tint 底色：亮色取 Pearl Lagoon 纯白面纱，暗色取 Horizon Sliver 午夜炭黑 #01050D。
      */
-    val tintLight: Color = Color(0xFFFAFAFA)
-    val tintDark: Color = Color.Black
+    val tintLight: Color = Color(0xFFFFFFFF)
+    val tintDark: Color = Color(0xFF020408)
 
     /** 模糊档（有模糊、无折射透镜）蒙层增益，参考 Dock 既有降级。 */
     const val BLUR_TIER_TINT_GAIN = 1.4f

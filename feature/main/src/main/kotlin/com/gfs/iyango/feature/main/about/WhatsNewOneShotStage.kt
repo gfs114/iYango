@@ -142,9 +142,20 @@ internal fun isV21Showcase(release: WhatsNewRelease): Boolean {
     return clean == "2.1" || clean.startsWith("2.1-")
 }
 
+internal fun isV22Showcase(release: WhatsNewRelease): Boolean {
+    if (release.versionCode == 17L) return true
+    val clean = release.versionName.trim().removePrefix("v").removePrefix("V")
+    return clean == "2.2" || clean.startsWith("2.2-")
+}
+
 /** 仅已编排实机一镜到底舞台的版本启用演示舞台；其余版本自动回退分组文字更新页。 */
 internal fun supportsOneShotShowcase(release: WhatsNewRelease): Boolean =
-    isV16Showcase(release) || isV19Showcase(release) || isV20Showcase(release) || isV201Showcase(release) || isV21Showcase(release)
+    isV16Showcase(release) ||
+        isV19Showcase(release) ||
+        isV20Showcase(release) ||
+        isV201Showcase(release) ||
+        isV21Showcase(release) ||
+        isV22Showcase(release)
 
 /** 按目标版本分发对应的更新后一镜到底实机演示舞台。 */
 @Composable
@@ -156,6 +167,12 @@ internal fun WhatsNewOneShotStage(
     modifier: Modifier = Modifier,
 ) {
     when {
+        isV22Showcase(release) -> WhatsNewOneShotV22Stage(
+            contentProgress = contentProgress,
+            iconAlpha = iconAlpha,
+            onIconBoundsChanged = onIconBoundsChanged,
+            modifier = modifier,
+        )
         isV21Showcase(release) -> WhatsNewOneShotV21Stage(
             contentProgress = contentProgress,
             iconAlpha = iconAlpha,

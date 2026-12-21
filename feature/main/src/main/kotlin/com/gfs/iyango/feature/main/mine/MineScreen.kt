@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +92,9 @@ import com.gfs.iyango.feature.main.querySystemPredictiveBackStatus
 import com.gfs.iyango.feature.main.rememberSystemPredictiveBackStatus
 import com.gfs.iyango.core.designsystem.theme.IYangoThemePreview
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltSpacing
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.domain.ThemeMode
 import com.gfs.iyango.core.model.AppPreferences
 import com.gfs.iyango.core.model.BottomBarStyle
@@ -216,10 +220,10 @@ fun MineAppearanceScreen(
         SectionHeader(title = "主题与颜色")
         GlassSurface(
             material = GlassMaterial.CONTENT,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(BasaltRadii.card),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(Modifier.padding(16.dp)) {
+            Box(Modifier.padding(BasaltSpacing.cardPadding)) {
                 AppearanceSection(
                     state = appearance,
                     onChange = onAppearanceChange,
@@ -232,10 +236,10 @@ fun MineAppearanceScreen(
         SectionHeader(title = "布局与启动")
         GlassSurface(
             material = GlassMaterial.CONTENT,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(BasaltRadii.card),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(Modifier.padding(16.dp)) {
+            Box(Modifier.padding(BasaltSpacing.cardPadding)) {
                 LayoutSection(
                     preferences = appPreferences,
                     onDefaultStartTabChange = onDefaultStartTabChange,
@@ -250,9 +254,11 @@ fun MineAppearanceScreen(
     }
 }
 
-/** 账号入口：未登录显示登录操作，已绑定显示真实资料，不使用占位姓名或头像。 */
+/** 账号入口：Basalt Period 28dp 鹅卵石卡，未登录显示登录操作，已绑定显示真实资料。 */
 @Composable
 private fun HeaderCard(connection: SchoolConnection?, onClick: () -> Unit) {
+    val basalt = BasaltTheme.colors
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
     val status = connection?.status ?: SchoolConnectionStatus.LOGGED_OUT
     val studentNo = connection?.profile?.studentNo?.trim()?.takeIf { it.isNotEmpty() }
         ?: connection?.accountSubject?.takeIf { it.isNotBlank() }
@@ -264,7 +270,7 @@ private fun HeaderCard(connection: SchoolConnection?, onClick: () -> Unit) {
             ?: "教务账号"
     }
     val detailText = when (status) {
-        SchoolConnectionStatus.LOGGED_OUT -> "登录后查看课表与成绩"
+        SchoolConnectionStatus.LOGGED_OUT -> "登录后同步课表与成绩"
         SchoolConnectionStatus.ACTIVE ->
             listOfNotNull(
                 connection?.profile?.className?.takeIf { it.isNotBlank() },
@@ -276,40 +282,54 @@ private fun HeaderCard(connection: SchoolConnection?, onClick: () -> Unit) {
     }
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(16.dp),
+        shape = cardShape,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(cardShape)
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(BasaltSpacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(displayName, style = MaterialTheme.typography.titleLarge, color = basalt.ink)
                 Text(
                     detailText,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(basalt.basalt),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = basalt.onBasalt,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
 
-/** 菜单行。 */
+/** 菜单行：Basalt Period 22dp Pebble Row，裁剪后响应点击避免方角水波纹。 */
 @Composable
 internal fun MineMenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    val basalt = BasaltTheme.colors
+    val rowShape = RoundedCornerShape(BasaltRadii.row)
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(12.dp),
+        shape = rowShape,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(rowShape)
             .semantics(mergeDescendants = true) { role = Role.Button }
             .clickable(onClick = onClick),
     ) {
@@ -317,15 +337,23 @@ internal fun MineMenuRow(icon: ImageVector, title: String, onClick: () -> Unit) 
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = LocalBrand.current.accent,
-                modifier = Modifier.size(22.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(basalt.chip),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = basalt.ink,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = basalt.ink)
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -480,7 +508,7 @@ private fun AppearanceSection(
                                 .clickable { onChange(state.copy(accentHex = presetHex, dynamicColor = false)) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -493,23 +521,24 @@ private fun AppearanceSection(
                                 Text(
                                     text = presetHex,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (presetColor.luminance() > 0.55f) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "删除配色 $presetHex",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .sizeIn(minWidth = 36.dp, minHeight = 36.dp)
                                         .clip(CircleShape)
                                         .clickable(enabled = burstTrigger == 0) {
                                             burstTrigger += 1
                                         },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "删除配色 $presetHex",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                         DissolveBurst(

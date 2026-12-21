@@ -32,6 +32,8 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidCheckbox
 import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.theme.tabular
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
 import com.gfs.iyango.core.model.GradeRecord
 
 /**
@@ -50,7 +52,7 @@ internal fun GradeRecordCard(
     onClick: () -> Unit,
 ) {
     val brand = LocalBrand.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(BasaltRadii.row)
     val compact = compactBase || record.scoreText.length > 8
     val gradePoint = gradePointText(record)
     val scoreDescription = buildString {
@@ -63,6 +65,7 @@ internal fun GradeRecordCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("grade-record-${record.id}")
+            .clip(shape)
             .then(
                 if (selectionMode) {
                     Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
@@ -71,7 +74,7 @@ internal fun GradeRecordCard(
                 },
             )
             .then(
-                if (selected) Modifier.border(1.dp, brand.accent.copy(alpha = 0.7f), shape) else Modifier,
+                if (selected) Modifier.border(1.5.dp, brand.accent.copy(alpha = 0.75f), shape) else Modifier,
             ),
     ) {
         Box {
@@ -100,15 +103,15 @@ internal fun GradeRecordCard(
                         GradeName(record.courseName)
                         Text(
                             text = record.scoreText.ifBlank { "—" },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.tabular(),
                             fontWeight = FontWeight.Bold,
-                            color = brand.accent,
+                            color = brand.onBrandSoft,
                             modifier = Modifier.semantics { contentDescription = scoreDescription },
                         )
                         gradePoint?.let { text ->
                             Text(
                                 text = text,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -134,9 +137,9 @@ internal fun GradeRecordCard(
                     ) {
                         Text(
                             text = record.scoreText.ifBlank { "—" },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.tabular(),
                             fontWeight = FontWeight.Bold,
-                            color = brand.accent,
+                            color = brand.onBrandSoft,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.semantics { contentDescription = scoreDescription },
@@ -144,7 +147,7 @@ internal fun GradeRecordCard(
                         gradePoint?.let { text ->
                             Text(
                                 text = text,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -183,7 +186,7 @@ private fun GradeBadges(record: GradeRecord) {
     val brand = LocalBrand.current
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (record.isNew) {
-            GradeBadge(text = "新", background = brand.brandSoft, foreground = brand.accent)
+            GradeBadge(text = "新", background = brand.brandSoft, foreground = brand.onBrandSoft)
         }
         if (record.isModified) {
             GradeBadge(
@@ -200,8 +203,8 @@ private fun GradePreviousScore(record: GradeRecord) {
     if (!record.isModified || record.previousScoreText.isBlank()) return
     Text(
         text = "原成绩 ${record.previousScoreText} → ${record.scoreText}",
-        style = MaterialTheme.typography.labelSmall,
-        color = LocalBrand.current.accent,
+        style = MaterialTheme.typography.labelSmall.tabular(),
+        color = LocalBrand.current.onBrandSoft,
     )
 }
 

@@ -118,6 +118,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfs.iyango.core.designsystem.component.GlassOverlayHeader
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
 import com.gfs.iyango.core.designsystem.component.GlassScaffold
 import com.gfs.iyango.core.designsystem.component.GlassTopBar
 import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
@@ -1144,18 +1145,20 @@ private fun AssistantConnectionBar(
     } else {
         "未配置 AI 接口"
     }
+    val barShape = RoundedCornerShape(BasaltRadii.row)
     GlassSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = barShape,
         material = GlassMaterial.CONTENT,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(barShape)
             .clickable(onClick = onConfigure)
             .testTag(AiAssistantTags.CONFIG_STRIP),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1170,7 +1173,7 @@ private fun AssistantConnectionBar(
             Text(
                 text = if (config.isConfigured) "切换" else "前往配置",
                 style = MaterialTheme.typography.labelMedium,
-                color = LocalBrand.current.accent,
+                color = LocalBrand.current.onBrandSoft,
             )
         }
     }
@@ -1210,20 +1213,23 @@ private fun AssistantMessageRow(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item.toolTraces.forEach { trace ->
+                    val traceShape = RoundedCornerShape(BasaltRadii.full)
                     GlassSurface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = traceShape,
                         material = GlassMaterial.CONTENT,
-                        modifier = Modifier.clickable { onToolTraceClick(trace) },
+                        modifier = Modifier
+                            .clip(traceShape)
+                            .clickable { onToolTraceClick(trace) },
                     ) {
                         Text(
                             text = trace.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (trace.success) {
-                                brand.accent
+                                brand.onBrandSoft
                             } else {
                                 MaterialTheme.colorScheme.error
                             },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -1231,11 +1237,13 @@ private fun AssistantMessageRow(
         }
 
         if (!isUser && item.reasoning.isNotBlank()) {
+            val reasoningShape = RoundedCornerShape(BasaltRadii.row)
             GlassSurface(
-                shape = RoundedCornerShape(12.dp),
+                shape = reasoningShape,
                 material = GlassMaterial.CONTENT,
                 modifier = Modifier
                     .widthIn(max = 620.dp)
+                    .clip(reasoningShape)
                     .clickable { reasoningExpanded = !reasoningExpanded },
             ) {
                 Column(
@@ -1452,11 +1460,13 @@ private fun AssistantStreamingBubble(
         if (reasoning.isNotEmpty()) {
             var expandedOverride by remember { mutableStateOf<Boolean?>(null) }
             val expanded = expandedOverride ?: text.isEmpty()
+            val streamReasonShape = RoundedCornerShape(BasaltRadii.row)
             GlassSurface(
-                shape = RoundedCornerShape(12.dp),
+                shape = streamReasonShape,
                 material = GlassMaterial.CONTENT,
                 modifier = Modifier
                     .widthIn(max = 620.dp)
+                    .clip(streamReasonShape)
                     .clickable { expandedOverride = !expanded },
             ) {
                 Column(
@@ -1495,13 +1505,13 @@ private fun AssistantStreamingBubble(
         }
         if (text.isNotEmpty()) {
             GlassSurface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BasaltRadii.row),
                 material = GlassMaterial.CONTENT,
                 modifier = Modifier.widthIn(max = 620.dp),
             ) {
                 AssistantFormattedText(
                     text = text,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         } else if (progressLabel.isNotBlank()) {
@@ -1525,15 +1535,15 @@ private fun AssistantActionCard(
     onUndo: () -> Unit,
 ) {
     GlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BasaltRadii.card),
         material = GlassMaterial.CONTENT,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = action.title,

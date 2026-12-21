@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,7 +28,9 @@ import com.gfs.iyango.core.designsystem.component.GlassTopBarIconButton
 import com.gfs.iyango.core.designsystem.component.RefreshNoticeCapsule
 import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
-import com.gfs.iyango.core.designsystem.theme.LocalBrand
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltSpacing
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.feature.main.ai.AiRobotIcon
 
 /** Existing feature destinations: grouping changes their entry points, not their routes. */
@@ -93,41 +96,59 @@ internal val MineDestination.icon: ImageVector get() = when (this) {
 
 @Composable
 internal fun MineShortcut(destination: MineDestination, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val accent = LocalBrand.current.accent
-    GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(18.dp),
-        modifier = modifier.clickable(onClick = onClick)) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val basalt = BasaltTheme.colors
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
+    GlassSurface(
+        material = GlassMaterial.CONTENT,
+        shape = cardShape,
+        modifier = modifier
+            .clip(cardShape)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 96.dp)
+                .padding(BasaltSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.12f)),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(basalt.chip),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(destination.icon, null, Modifier.size(20.dp), tint = accent)
+                Icon(destination.icon, null, Modifier.size(20.dp), tint = basalt.ink)
             }
-            Text(destination.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = destination.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = basalt.ink,
+            )
         }
     }
 }
 
-/** 扁平分组容器（单卡片包裹多行设置项，内部用细分割线隔开，参考 XJAU-Helper 我的页视觉风格）。 */
+/** Basalt Period 28dp 扁平鹅卵石分组容器（内部使用 1dp hairline 分割，去彩色圆角方砖）。 */
 @Composable
 internal fun MineGroupedCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val cardShape = RoundedCornerShape(BasaltRadii.card)
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(18.dp),
-        modifier = modifier.fillMaxWidth(),
+        shape = cardShape,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape),
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
-/** 扁平分组菜单行，带强调色浅底图标胶囊与可选左缩进分割线。 */
+/** Basalt Period 分组菜单行：中性 Chip 圆形图标 + Ink 标题 + 细分割线。 */
 @Composable
 internal fun MineGroupedRow(
     icon: ImageVector,
@@ -135,26 +156,27 @@ internal fun MineGroupedRow(
     showDivider: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = LocalBrand.current.accent
+    val basalt = BasaltTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 58.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.12f)),
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(basalt.chip),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = accent,
+                    tint = basalt.ink,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -162,6 +184,7 @@ internal fun MineGroupedRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
+                color = basalt.ink,
                 modifier = Modifier.weight(1f),
             )
             Icon(
@@ -172,8 +195,9 @@ internal fun MineGroupedRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 60.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                modifier = Modifier.padding(start = 64.dp, end = 18.dp),
+                thickness = 1.dp,
+                color = basalt.hairline,
             )
         }
     }

@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gfs.iyango.core.designsystem.theme.BrandColors
 import com.gfs.iyango.core.designsystem.theme.CourseSwatch
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.feature.main.liquidglass.dockAutoHideAware
 import com.gfs.iyango.core.designsystem.theme.rememberBrand
 import com.gfs.iyango.core.domain.CourseOccurrence
@@ -91,6 +93,7 @@ private val PageHorizontalPadding = 16.dp
 private val CompactGridTextStyle = TextStyle(
     platformStyle = PlatformTextStyle(includeFontPadding = false),
     letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
 )
 
 /**
@@ -131,7 +134,7 @@ fun ScheduleWeekGrid(
         modifier = Modifier
             .fillMaxSize()
             .then(if (edgeToEdge) Modifier else Modifier.padding(horizontal = PageHorizontalPadding, vertical = 8.dp)),
-        shape = if (edgeToEdge) RectangleShape else RoundedCornerShape(16.dp),
+        shape = if (edgeToEdge) RectangleShape else RoundedCornerShape(BasaltRadii.card),
         color = surfaceColor,
     ) {
         if (edgeToEdge && knownWidth != Dp.Unspecified && knownHeight != Dp.Unspecified) {
@@ -509,10 +512,22 @@ private fun WeekDayHeader(
         Spacer(modifier = Modifier.width(metrics.railWidth.dp))
         (1..metrics.visibleDayCount).forEach { day ->
             val isToday = data.showsToday && data.todayDay == day
+            val todayShape = RoundedCornerShape(10.dp)
+            val basalt = BasaltTheme.colors
             Column(
                 modifier = Modifier
                     .width(metrics.dayColumnWidth.dp)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .padding(horizontal = 2.dp, vertical = 3.dp)
+                    .then(
+                        if (isToday) {
+                            Modifier
+                                .clip(todayShape)
+                                .border(1.5.dp, basalt.ink.copy(alpha = 0.72f), todayShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {

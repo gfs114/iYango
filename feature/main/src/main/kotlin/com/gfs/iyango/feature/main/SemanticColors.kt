@@ -6,40 +6,31 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.gfs.iyango.core.designsystem.theme.LocalTertiaryTextColor
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.model.GrayTextMode
-
-/**
- * Material3 无对应槽位的语义色补充（ui-baseline §1.2 表格直取），以及明暗模式探测。
- *
- * designsystem（core 模块）不可改动，因此这些"备查常量"落在 feature:main 内共用；
- * 数值与 ui-baseline §1.2 逐条一致，禁止改值。
- */
 
 /** 浅色模式判定阈值：surface 相对亮度低于它视为深色主题。 */
 private const val DarkLuminanceThreshold = 0.5f
 
-/**
- * 当前主题是否为深色模式。
- *
- * 通过 surface 槽位亮度探测：IYangoTheme 的深色 surface（#1C1C1E）亮度远低于阈值，
- * 浅色 surface（#FFFFFF）为 1.0；预览中显式传入 darkTheme 时同样成立。
- */
+/** 当前主题是否为深色模式。 */
 @Composable
 @ReadOnlyComposable
 fun isDarkTheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() < DarkLuminanceThreshold
 
-/** warning 语义色（ui-baseline §1.2）：浅 #C38933 / 深 #E8B339。 */
+/** warning 语义色（统一来自 [BasaltTheme.colors]，浅/深均满足 WCAG AA ≥ 4.5:1）。 */
 @Composable
-fun warningColor(): Color = if (isDarkTheme()) Color(0xFFE8B339) else Color(0xFFC38933)
+@ReadOnlyComposable
+fun warningColor(): Color = BasaltTheme.colors.warning
 
-/** success 语义色（ui-baseline §1.2）：浅 #21A675 / 深 #4CC38A。 */
+/** success 语义色（统一来自 [BasaltTheme.colors]，浅/深均满足 WCAG AA ≥ 4.5:1）。 */
 @Composable
-fun successColor(): Color = if (isDarkTheme()) Color(0xFF4CC38A) else Color(0xFF21A675)
+@ReadOnlyComposable
+fun successColor(): Color = BasaltTheme.colors.success
 
-/** 三级文字语义色（ui-baseline §1.2）：浅 #6D7781 / 深 #7C8591；受灰字增强模式覆盖。 */
+/** 三级文字语义色（统一来自 [BasaltTheme.colors]；受灰字增强模式覆盖）。 */
 @Composable
-fun textTertiaryColor(): Color =
-    LocalTertiaryTextColor.current ?: if (isDarkTheme()) Color(0xFF7C8591) else Color(0xFF6D7781)
+@ReadOnlyComposable
+fun textTertiaryColor(): Color = LocalTertiaryTextColor.current ?: BasaltTheme.colors.tertiary
 
 internal fun parseCustomHexColor(hex: String): Color? {
     val clean = hex.trim().removePrefix("#")
@@ -66,10 +57,12 @@ fun resolveGrayTextColors(
         ?: (null to null)
 }
 
-/** 网格面板底色（ui-baseline §1.2 gridSurface）：浅 #FFFFFF / 深 #161618。 */
+/** 网格面板底色（统一来自 [BasaltTheme.colors.gridSurface]）。 */
 @Composable
-fun gridSurfaceColor(): Color = if (isDarkTheme()) Color(0xFF161618) else Color(0xFFFFFFFF)
+@ReadOnlyComposable
+fun gridSurfaceColor(): Color = BasaltTheme.colors.gridSurface
 
-/** 今日列洗色（ui-baseline §1.2 gridTodayColumn）：浅 #F0F5FF / 深 #191F2B。 */
+/** 今日列洗色（统一来自 [BasaltTheme.colors.gridTodayColumn]）。 */
 @Composable
-fun gridTodayColumnColor(): Color = if (isDarkTheme()) Color(0xFF191F2B) else Color(0xFFF0F5FF)
+@ReadOnlyComposable
+fun gridTodayColumnColor(): Color = BasaltTheme.colors.gridTodayColumn

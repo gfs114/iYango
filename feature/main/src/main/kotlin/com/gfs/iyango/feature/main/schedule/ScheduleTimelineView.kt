@@ -94,6 +94,7 @@ private data class TimelineCourseCard(
 private val TimelineCompactStyle = TextStyle(
     platformStyle = PlatformTextStyle(includeFontPadding = false),
     letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
 )
 
 /**

@@ -44,6 +44,10 @@ import com.gfs.iyango.core.designsystem.liquidglass.GlassMaterial
 import com.gfs.iyango.core.designsystem.liquidglass.GlassSurface
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidModalBottomSheet
 import com.gfs.iyango.core.designsystem.liquidglass.LiquidToggle
+import com.gfs.iyango.core.designsystem.theme.tabular
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
+import com.gfs.iyango.core.designsystem.tokens.BasaltSpacing
+import com.gfs.iyango.core.designsystem.tokens.BasaltTheme
 import com.gfs.iyango.core.domain.GradeStatisticsCalculator
 import com.gfs.iyango.core.model.GradeRecord
 import com.gfs.iyango.core.model.GradeStatistics
@@ -109,6 +113,7 @@ private fun GradeMetricItem(label: String, value: String, modifier: Modifier = M
     val description = if (value == "—") "$label 暂无数据" else "$label $value"
     Column(
         modifier = modifier.semantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = label,
@@ -117,13 +122,13 @@ private fun GradeMetricItem(label: String, value: String, modifier: Modifier = M
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineMedium.tabular(),
+            color = BasaltTheme.colors.ink,
         )
     }
 }
 
-/** 普通模式统计卡：标题 + 自选入口 + 三项指标 + 设置行；纳入排除数量位于说明面板。 */
+/** 普通模式统计卡：Basalt Period 28dp 鹅卵石卡 + Flight Deck 等宽三联核心指标。 */
 @Composable
 internal fun GradeStatisticsCard(
     statistics: GradeStatistics,
@@ -133,18 +138,20 @@ internal fun GradeStatisticsCard(
     onOpenInfo: () -> Unit,
     beginEnabled: Boolean,
 ) {
+    val basalt = BasaltTheme.colors
     GlassSurface(
         material = GlassMaterial.CONTENT,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BasaltRadii.card),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(BasaltSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "成绩统计",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = basalt.ink,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onBeginSelection, enabled = beginEnabled) {
@@ -152,6 +159,7 @@ internal fun GradeStatisticsCard(
                 }
             }
             GradeMetricsRow(statistics = statistics, showEmptyPlaceholders = false)
+            HorizontalDivider(thickness = 1.dp, color = basalt.hairline)
             GradeStatisticsOptions(includeOptional, onIncludeOptionalChange, onOpenInfo)
         }
     }

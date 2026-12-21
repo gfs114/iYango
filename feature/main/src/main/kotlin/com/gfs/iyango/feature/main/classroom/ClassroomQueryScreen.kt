@@ -30,10 +30,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.gfs.iyango.core.designsystem.tokens.BasaltRadii
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -466,13 +470,19 @@ private fun FilterCard(
                                 )
                             },
                             trailingIcon = {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "移除置顶",
+                                Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                                        .clip(CircleShape)
                                         .clickable { onRemovePinned(pin) },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "移除置顶",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             },
                         )
                     }
@@ -542,16 +552,19 @@ private fun FilterCard(
                         TextButton(onClick = onReloadBuildings) { Text("重试") }
                     }
                     else -> {
+                        val pinnedCodes = state.orderedBuildings
+                            .filter { it.isPinned }
+                            .map { it.building.code }
+                            .toSet()
                         val ordered = if (state.orderedBuildings.isNotEmpty()) {
-                            state.orderedBuildings.map {
-                                it.building.code to if (it.isPinned) "${it.building.name} ★" else it.building.name
-                            }
+                            state.orderedBuildings.map { it.building.code to it.building.name }
                         } else {
                             state.buildings.map { it.code to it.name }
                         }
                         OptionChips(
                             options = listOf("" to "全部教学楼") + ordered,
                             selected = draft.buildingCode,
+                            pinnedValues = pinnedCodes,
                             onSelect = onBuilding,
                         )
                     }
@@ -636,6 +649,7 @@ private fun FilterLabel(text: String) {
 private fun <T> OptionChips(
     options: List<Pair<T, String>>,
     selected: T,
+    pinnedValues: Set<T> = emptySet(),
     onSelect: (T) -> Unit,
 ) {
     Row(
@@ -649,6 +663,17 @@ private fun <T> OptionChips(
                 selected = selected == value,
                 onClick = { onSelect(value) },
                 label = { Text(label) },
+                leadingIcon = if (value in pinnedValues) {
+                    {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
             )
         }
     }
@@ -704,9 +729,13 @@ private fun RoomCard(
             query.sectionCode.isEmpty() || group.rawCode == query.sectionCode
         }
     }
-    GlassSurface(material = GlassMaterial.CONTENT, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    GlassSurface(
+        material = GlassMaterial.CONTENT,
+        shape = RoundedCornerShape(BasaltRadii.card),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -723,14 +752,14 @@ private fun RoomCard(
                 )
                 if (projection.badgeText.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = brand.accent.copy(alpha = 0.14f),
-                        contentColor = brand.accent,
+                        shape = RoundedCornerShape(BasaltRadii.full),
+                        color = brand.brandSoft,
+                        contentColor = brand.onBrandSoft,
                     ) {
                         Text(
                             text = projection.badgeText,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         )
                     }
                 }

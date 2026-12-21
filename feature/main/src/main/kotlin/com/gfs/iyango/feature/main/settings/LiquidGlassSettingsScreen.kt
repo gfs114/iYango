@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -644,6 +646,7 @@ fun LiquidGlassSettingsScreen(
                             showNotice("已导入方案「${imported.name}」")
                         },
                         onShowMessage = ::showNotice,
+                        onDismissNotice = { snackbarHostState.currentSnackbarData?.dismiss() },
                         onDeletePreset = { presetId ->
                             commit(
                                 draft.copy(
@@ -1529,6 +1532,7 @@ private fun PresetSchemesCard(
     onSavePreset: (String) -> Unit,
     onImportPreset: (LiquidGlassPreset, Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
+    onDismissNotice: () -> Unit = {},
     onDeletePreset: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1597,13 +1601,19 @@ private fun PresetSchemesCard(
                             onClick = { onApplyPreset(preset) },
                             label = { Text(preset.name) },
                             trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "删除预设 ${preset.name}",
+                                Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                                        .clip(CircleShape)
                                         .clickable { onDeletePreset(preset.id) },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "删除预设 ${preset.name}",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             },
                             modifier = Modifier.testTag("liquid-glass-preset-${preset.id}"),
                         )
@@ -1790,6 +1800,7 @@ private fun PresetSchemesCard(
                     }
                     LiquidOutlinedButton(
                         onClick = {
+                            onDismissNotice()
                             importInput = ""
                             importError = null
                             saveImportedPreset = savedPresets.size < 10
