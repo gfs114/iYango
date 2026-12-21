@@ -120,6 +120,7 @@ class AppUpdateViewModel @Inject constructor(
 
     fun ignoreVersion(versionKey: String) {
         _manualUpdateDialogRelease.value = null
+        appUpdate.cancelDownload()
         viewModelScope.launch {
             appUpdate.ignoreVersion(versionKey)
         }

@@ -11,6 +11,7 @@ data class AppUpdateRelease(
     val versionName: String = "",
     val releaseNotes: String = "",
     val downloadUrl: String = "",
+    val downloadMirrors: List<String> = emptyList(),
     val pageUrl: String = "",
     val publishedAt: String = "",
     val forceUpdate: Boolean = false,
@@ -38,13 +39,21 @@ enum class UpdateDownloadMirror(
     fun resolveUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
         val isGitHubAsset = trimmed.startsWith("https://github.com/") ||
-            trimmed.startsWith("https://objects.githubusercontent.com/")
+            trimmed.startsWith("https://objects.githubusercontent.com/") ||
+            trimmed.startsWith("https://release-assets.githubusercontent.com/")
         if (!isGitHubAsset) return trimmed
         return when (this) {
             DIRECT -> trimmed
             GHPROXY -> "https://gh-proxy.com/$trimmed"
             GHFAST -> "https://ghfast.top/$trimmed"
         }
+    }
+
+    /** 按首选镜像返回完整故障切换顺序（首项始终为当前镜像，其余按稳定度顺延）。 */
+    fun fallbackOrder(): List<UpdateDownloadMirror> = when (this) {
+        DIRECT -> listOf(DIRECT, GHPROXY, GHFAST)
+        GHPROXY -> listOf(GHPROXY, GHFAST, DIRECT)
+        GHFAST -> listOf(GHFAST, GHPROXY, DIRECT)
     }
 
     companion object {
@@ -64,6 +73,10 @@ sealed interface AppUpdateDownloadState {
         val downloadedBytes: Long,
         val totalBytes: Long,
         val bytesPerSecond: Long,
+        val mirror: UpdateDownloadMirror? = null,
+        val attemptIndex: Int = 1,
+        val totalAttempts: Int = 1,
+        val mirrorLabel: String? = mirror?.label,
     ) : AppUpdateDownloadState {
         val progress: Float?
             get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else null
@@ -165,6 +178,45 @@ interface AppUpdatePort {
     fun startDownload(release: AppUpdateRelease)
     fun cancelDownload()
     fun resetDownloadState()
+}
+
+/**
+ * 应用更新后台下载通知端口（`platform:android` 实现通知栏实时进度与 Android 10+ 完成点击安装兜底）。
+ */
+interface AppUpdateNotificationPort {
+    fun showDownloadProgress(
+        versionLabel: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        bytesPerSecond: Long,
+        mirrorLabel: String? = null,
+    )
+
+    fun showDownloadComplete(
+        versionLabel: String,
+        apkFilePath: String,
+    )
+
+    fun showDownloadFailed(
+        versionLabel: String,
+        message: String,
+    )
+
+    fun cancelDownloadNotification()
+}
+
+object NoOpAppUpdateNotificationPort : AppUpdateNotificationPort {
+    override fun showDownloadProgress(
+        versionLabel: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        bytesPerSecond: Long,
+        mirrorLabel: String?,
+    ) = Unit
+
+    override fun showDownloadComplete(versionLabel: String, apkFilePath: String) = Unit
+    override fun showDownloadFailed(versionLabel: String, message: String) = Unit
+    override fun cancelDownloadNotification() = Unit
 }
 
 /**

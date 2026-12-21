@@ -188,6 +188,7 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
+          IYANGO_EXTRA_DOWNLOAD_MIRRORS: ${{ vars.IYANGO_EXTRA_DOWNLOAD_MIRRORS }}
         run: |
           python3 - <<'PY'
           import datetime
@@ -330,11 +331,30 @@ jobs:
                   m_vc = re.search(r"\bversionCode\s*=\s*(\d+)", gf.read())
                   if m_vc:
                       version_code = int(m_vc.group(1))
+          raw_apk_url = f"https://github.com/{repo}/releases/download/{tag}/{primary_name}"
+          extra_mirrors_raw = os.environ.get("IYANGO_EXTRA_DOWNLOAD_MIRRORS", "")
+          extra_mirrors = []
+          for raw_entry in re.split(r"[\r\n,]+", extra_mirrors_raw):
+              entry = raw_entry.strip()
+              if not entry:
+                  continue
+              if entry.endswith("/"):
+                  extra_mirrors.append(f"{entry}{raw_apk_url}")
+              else:
+                  extra_mirrors.append(entry)
+          default_mirrors = [
+              f"https://cdn.gh-proxy.org/{raw_apk_url}",
+              f"https://hk.gh-proxy.org/{raw_apk_url}",
+              f"https://gh-proxy.org/{raw_apk_url}",
+              f"https://gh-proxy.com/{raw_apk_url}",
+          ]
+          download_mirrors = list(dict.fromkeys([*extra_mirrors, *default_mirrors]))
           manifest_obj = {
               "versionCode": version_code,
               "versionName": tag.lstrip("vV"),
               "releaseNotes": "\n".join(changelog_lines).strip(),
-              "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{primary_name}",
+              "downloadUrl": raw_apk_url,
+              "downloadMirrors": download_mirrors,
               "pageUrl": f"https://github.com/{repo}/releases/tag/{tag}",
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "apkSizeBytes": os.path.getsize(primary_apk),

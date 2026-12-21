@@ -3,13 +3,17 @@ package com.gfs.iyango.feature.main.about
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gfs.iyango.core.domain.CalendarCoordinatorPort
+import com.gfs.iyango.core.domain.ApkInstallPort
+import com.gfs.iyango.core.domain.ApkInstallState
 import com.gfs.iyango.core.domain.AppSettingsPort
 import com.gfs.iyango.core.domain.AppUpdateCheckState
+import com.gfs.iyango.core.domain.AppUpdateDownloadState
 import com.gfs.iyango.core.domain.AppUpdatePort
 import com.gfs.iyango.core.domain.AppUpdateRelease
+import com.gfs.iyango.core.domain.CalendarCoordinatorPort
 import com.gfs.iyango.core.domain.CalendarSyncStatus
 import com.gfs.iyango.core.domain.DiagnosticExport
 import com.gfs.iyango.core.domain.DiagnosticLogPort
@@ -18,6 +22,7 @@ import com.gfs.iyango.core.domain.RefreshCoordinatorPort
 import com.gfs.iyango.core.domain.RefreshState
 import com.gfs.iyango.core.domain.ReminderCoordinatorPort
 import com.gfs.iyango.core.domain.ReminderStatus
+import com.gfs.iyango.core.domain.UpdateDownloadMirror
 import com.gfs.iyango.core.model.DiagnosticEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,7 +50,28 @@ class AboutViewModel @Inject constructor(
     calendarCoordinator: CalendarCoordinatorPort,
     private val appSettings: AppSettingsPort,
     private val appUpdate: AppUpdatePort,
+    private val apkInstaller: ApkInstallPort,
 ) : ViewModel() {
+
+    @VisibleForTesting
+    constructor(
+        context: Context,
+        diagnostics: DiagnosticLogPort,
+        refreshCoordinator: RefreshCoordinatorPort,
+        reminderCoordinator: ReminderCoordinatorPort,
+        calendarCoordinator: CalendarCoordinatorPort,
+        appSettings: AppSettingsPort,
+        appUpdate: AppUpdatePort,
+    ) : this(
+        context = context,
+        diagnostics = diagnostics,
+        refreshCoordinator = refreshCoordinator,
+        reminderCoordinator = reminderCoordinator,
+        calendarCoordinator = calendarCoordinator,
+        appSettings = appSettings,
+        appUpdate = appUpdate,
+        apkInstaller = NoOpApkInstallPort,
+    )
 
     val appVersion: String
     val versionCode: Long
@@ -79,6 +105,9 @@ class AboutViewModel @Inject constructor(
     val doneMessage = MutableStateFlow<String?>(null)
 
     val updateState: StateFlow<AppUpdateCheckState> = appUpdate.state
+    val updateDownloadState: StateFlow<AppUpdateDownloadState> = appUpdate.downloadState
+    val updateInstallState: StateFlow<ApkInstallState> = apkInstaller.state
+    val updateDownloadMirror: StateFlow<UpdateDownloadMirror> = appUpdate.downloadMirror
     val updateDialogRelease = MutableStateFlow<AppUpdateRelease?>(null)
     val customUpdateUrl = MutableStateFlow("")
 
@@ -214,9 +243,44 @@ class AboutViewModel @Inject constructor(
 
     fun ignoreUpdateVersion(versionKey: String) {
         updateDialogRelease.value = null
+        appUpdate.cancelDownload()
         viewModelScope.launch {
             appUpdate.ignoreVersion(versionKey)
         }
+    }
+
+    fun startUpdateDownload(release: AppUpdateRelease) {
+        apkInstaller.reset()
+        appUpdate.startDownload(release)
+    }
+
+    fun cancelUpdateDownload() {
+        appUpdate.cancelDownload()
+    }
+
+    fun installUpdateApk(apkFilePath: String) {
+        viewModelScope.launch {
+            apkInstaller.install(apkFilePath)
+        }
+    }
+
+    fun installUpdateApkWithSystemChooser(apkFilePath: String) {
+        viewModelScope.launch {
+            apkInstaller.installWithSystemChooser(apkFilePath)
+        }
+    }
+
+    fun setUpdateDownloadMirror(mirror: UpdateDownloadMirror) {
+        viewModelScope.launch {
+            appUpdate.setDownloadMirror(mirror)
+        }
+    }
+
+    private object NoOpApkInstallPort : ApkInstallPort {
+        override val state: StateFlow<ApkInstallState> = MutableStateFlow(ApkInstallState.Idle)
+        override suspend fun install(apkFilePath: String) = Unit
+        override suspend fun installWithSystemChooser(apkFilePath: String): Result<Unit> = Result.success(Unit)
+        override fun reset() = Unit
     }
 
     fun saveCustomUpdateUrl(url: String) {

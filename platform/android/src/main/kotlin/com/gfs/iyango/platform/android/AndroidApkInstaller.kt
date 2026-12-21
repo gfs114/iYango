@@ -51,6 +51,7 @@ class AndroidApkInstaller @Inject constructor(
             return
         }
         ApkInstallStatusBus.emit(ApkInstallState.Preparing)
+        AndroidAppUpdateNotificationPlatform.cancelAll(context)
         val validationError = withContext(Dispatchers.IO) {
             validateDownloadedApk(context, file)
         }
@@ -110,6 +111,7 @@ class AndroidApkInstaller @Inject constructor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            AndroidAppUpdateNotificationPlatform.cancelAll(context)
             ApkInstallStatusBus.emit(ApkInstallState.PendingUserAction)
         }.onFailure { err ->
             ApkInstallStatusBus.emit(
@@ -307,6 +309,9 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
                 )
             }
             return
+        }
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            AndroidAppUpdateNotificationPlatform.cancelAll(context)
         }
         ApkInstallStatusBus.emit(AndroidApkInstaller.mapStatusToState(status, statusMessage))
     }

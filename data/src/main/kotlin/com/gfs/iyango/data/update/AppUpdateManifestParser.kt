@@ -32,6 +32,27 @@ internal data class UpdateFetchCandidate(
     val format: UpdateCandidateFormat,
 )
 
+internal data class UpdateDownloadCandidate(
+    val url: String,
+    val mirror: UpdateDownloadMirror,
+    val id: String = mirror.id,
+    val label: String = mirror.label,
+)
+
+private data class BuiltinProxyMirror(
+    val id: String,
+    val label: String,
+    val prefix: String,
+)
+
+private val EXTENDED_GITHUB_PROXIES = listOf(
+    BuiltinProxyMirror(id = "ghproxy_cdn", label = "镜像 CDN", prefix = "https://cdn.gh-proxy.org/"),
+    BuiltinProxyMirror(id = "ghproxy_hk", label = "镜像 HK", prefix = "https://hk.gh-proxy.org/"),
+    BuiltinProxyMirror(id = "ghproxy_org", label = "镜像 3", prefix = "https://gh-proxy.org/"),
+)
+
+private const val MAX_REMOTE_DOWNLOAD_MIRRORS = 10
+
 private val MANIFEST_JSON = Json {
     ignoreUnknownKeys = true
     isLenient = true
@@ -94,6 +115,10 @@ internal object AppUpdateManifestParser {
             url = UpdateDownloadMirror.GHPROXY.resolveUrl(manifestRaw),
             format = UpdateCandidateFormat.JSON,
         )
+        val cdnManifest = UpdateFetchCandidate(
+            url = "https://cdn.gh-proxy.org/$manifestRaw",
+            format = UpdateCandidateFormat.JSON,
+        )
         val ghFastManifest = UpdateFetchCandidate(
             url = UpdateDownloadMirror.GHFAST.resolveUrl(manifestRaw),
             format = UpdateCandidateFormat.JSON,
@@ -109,6 +134,7 @@ internal object AppUpdateManifestParser {
         return when (mirror) {
             UpdateDownloadMirror.DIRECT -> listOf(
                 directApi,
+                cdnManifest,
                 ghProxyManifest,
                 ghFastManifest,
                 ghProxyAtom,
@@ -116,6 +142,7 @@ internal object AppUpdateManifestParser {
             )
 
             UpdateDownloadMirror.GHPROXY -> listOf(
+                cdnManifest,
                 ghProxyManifest,
                 ghFastManifest,
                 ghProxyAtom,
@@ -124,12 +151,104 @@ internal object AppUpdateManifestParser {
             )
 
             UpdateDownloadMirror.GHFAST -> listOf(
+                cdnManifest,
                 ghFastManifest,
                 ghProxyManifest,
                 ghFastLatestJson,
                 ghProxyAtom,
                 directApi,
             )
+        }
+    }
+
+    /**
+     * 按首选下载源 + 远端动态下发镜像池 + 内置高速加速池生成去重且通过 HTTPS 校验的安装包下载候选队列。
+     *
+     * - [remoteMirrors] 支持完整 APK 地址（如自有 R2/OSS/CDN 链接）或以 `/` 结尾的反代前缀模板；
+     * - 保持用户首选镜像顺序优先，同时补充已验证的高速镜像节点供竞速与故障切换兜底。
+     */
+    fun buildDownloadCandidates(
+        rawUrl: String,
+        preferredMirror: UpdateDownloadMirror,
+        remoteMirrors: List<String> = emptyList(),
+        includeExtendedMirrors: Boolean = true,
+    ): List<UpdateDownloadCandidate> {
+        val trimmed = rawUrl.trim()
+        if (!isSafeExternalUrl(trimmed)) return emptyList()
+        val isGitHubAsset = isGitHubDownloadAsset(trimmed)
+        val seen = LinkedHashSet<String>()
+        val result = ArrayList<UpdateDownloadCandidate>()
+
+        fun addCandidate(url: String, mirror: UpdateDownloadMirror, id: String, label: String) {
+            if (isSafeExternalUrl(url) && seen.add(url)) {
+                result += UpdateDownloadCandidate(url = url, mirror = mirror, id = id, label = label)
+            }
+        }
+
+        // 1. 远端 update-manifest.json 下发的动态镜像优先入队（方便无需发版即可切换自有 CDN 或新反代）
+        remoteMirrors.take(MAX_REMOTE_DOWNLOAD_MIRRORS).forEachIndexed { idx, entry ->
+            val resolved = resolveRemoteMirrorEntry(entry, trimmed, isGitHubAsset) ?: return@forEachIndexed
+            val hostLabel = extractMirrorDisplayLabel(resolved, fallbackIndex = idx + 1)
+            addCandidate(
+                url = resolved,
+                mirror = preferredMirror,
+                id = "remote_${idx + 1}_${hostLabel.hashCode().toUInt()}",
+                label = hostLabel,
+            )
+        }
+
+        // 2. 用户当前选中的 3 条核心镜像
+        for (mirror in preferredMirror.fallbackOrder()) {
+            val resolved = mirror.resolveUrl(trimmed)
+            addCandidate(url = resolved, mirror = mirror, id = mirror.id, label = mirror.label)
+        }
+
+        // 3. 扩展内置高可用 GitHub 加速池（仅对 GitHub 资产生效）
+        if (includeExtendedMirrors && isGitHubAsset) {
+            for (proxy in EXTENDED_GITHUB_PROXIES) {
+                addCandidate(
+                    url = "${proxy.prefix}$trimmed",
+                    mirror = UpdateDownloadMirror.GHPROXY,
+                    id = proxy.id,
+                    label = proxy.label,
+                )
+            }
+        }
+
+        return result
+    }
+
+    private fun isGitHubDownloadAsset(url: String): Boolean =
+        url.startsWith("https://github.com/") ||
+            url.startsWith("https://objects.githubusercontent.com/") ||
+            url.startsWith("https://release-assets.githubusercontent.com/")
+
+    private fun resolveRemoteMirrorEntry(
+        entry: String,
+        rawUrl: String,
+        isGitHubAsset: Boolean,
+    ): String? {
+        val clean = entry.trim()
+        if (clean.isEmpty()) return null
+        val resolved = if (clean.endsWith("/") && isGitHubAsset) {
+            "$clean$rawUrl"
+        } else {
+            clean
+        }
+        return resolved.takeIf { isSafeExternalUrl(it) }
+    }
+
+    private fun extractMirrorDisplayLabel(url: String, fallbackIndex: Int): String {
+        val host = runCatching { URI(url).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
+        return when {
+            host == "cdn.gh-proxy.org" -> "镜像 CDN"
+            host == "hk.gh-proxy.org" -> "镜像 HK"
+            host == "gh-proxy.org" -> "镜像 3"
+            host == "gh-proxy.com" -> "镜像 1"
+            host == "ghfast.top" -> "镜像 2"
+            host == "github.com" || host.endsWith(".githubusercontent.com") -> "直连 GitHub"
+            host.isNotBlank() -> "云端镜像 $fallbackIndex"
+            else -> "云端镜像"
         }
     }
 
@@ -307,6 +426,10 @@ internal object AppUpdateManifestParser {
             root,
             listOf("downloadUrl", "download_url", "apkUrl", "apk_url", "url"),
         ).orEmpty().trim()
+        val downloadMirrors = firstStringList(
+            root,
+            listOf("downloadMirrors", "download_mirrors", "mirrors"),
+        ).filter { isSafeExternalUrl(it) }.distinct().take(MAX_REMOTE_DOWNLOAD_MIRRORS)
         val asset = extractGithubApkAsset(root["assets"] as? JsonArray)
         var downloadUrl = listOf(explicitDownload, asset.url)
             .firstOrNull { isSafeExternalUrl(it) }
@@ -351,6 +474,7 @@ internal object AppUpdateManifestParser {
                 versionName = versionName,
                 releaseNotes = notes,
                 downloadUrl = downloadUrl,
+                downloadMirrors = downloadMirrors,
                 pageUrl = pageUrl,
                 publishedAt = publishedAt,
                 forceUpdate = forceUpdate,
@@ -446,6 +570,16 @@ internal object AppUpdateManifestParser {
             if (primitive.isString) return primitive.content
         }
         return null
+    }
+
+    private fun firstStringList(obj: JsonObject, keys: List<String>): List<String> {
+        for (key in keys) {
+            val array = obj[key] as? JsonArray ?: continue
+            return array.mapNotNull { elem ->
+                (elem as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        }
+        return emptyList()
     }
 
     private fun firstLong(obj: JsonObject, keys: List<String>): Long? {

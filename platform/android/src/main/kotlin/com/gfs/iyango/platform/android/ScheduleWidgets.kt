@@ -57,7 +57,7 @@ object LaunchIntents {
     val ROUTES = setOf(
         "today", "schedule", "grades", "mine", "timetable", "timetablecompare", "courses",
         "semester", "semestersummary", "importexport", "display", "wallpaper", "reminder", "exams",
-        "classroom", "aiassistant",
+        "classroom", "aiassistant", "appupdate",
     )
 
     /** 显式目标优先于默认启动页；只接受白名单页签/路由与正数课程 id。 */

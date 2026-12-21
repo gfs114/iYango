@@ -98,6 +98,9 @@ fun AboutScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val doneMessage by viewModel.doneMessage.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val updateInstallState by viewModel.updateInstallState.collectAsStateWithLifecycle()
+    val updateDownloadMirror by viewModel.updateDownloadMirror.collectAsStateWithLifecycle()
     val updateDialogRelease by viewModel.updateDialogRelease.collectAsStateWithLifecycle()
     val customUpdateUrl by viewModel.customUpdateUrl.collectAsStateWithLifecycle()
 
@@ -400,18 +403,18 @@ fun AboutScreen(
     }
 
     updateDialogRelease?.let { release ->
-        AppUpdateDialog(
+        NewUpdateFullScreenDialog(
             release = release,
+            downloadState = updateDownloadState,
+            installState = updateInstallState,
+            downloadMirror = updateDownloadMirror,
+            onSelectMirror = viewModel::setUpdateDownloadMirror,
+            onStartDownload = { viewModel.startUpdateDownload(release) },
+            onCancelDownload = viewModel::cancelUpdateDownload,
+            onInstall = viewModel::installUpdateApk,
+            onInstallFallback = viewModel::installUpdateApkWithSystemChooser,
             onDismiss = viewModel::dismissUpdateDialog,
             onIgnore = viewModel::ignoreUpdateVersion,
-            onOpenUpdatePage = {
-                if (release.forceUpdate) {
-                    viewModel.clearUpdateDialogOnly()
-                } else {
-                    viewModel.dismissUpdateDialog()
-                }
-                onOpenAppUpdate()
-            },
         )
     }
 }

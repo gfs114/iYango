@@ -321,19 +321,25 @@ fun AppUpdateScreen(
     }
 
     manualUpdateDialogRelease?.let { release ->
-        AppUpdateDialog(
+        NewUpdateFullScreenDialog(
             release = release,
-            onDismiss = viewModel::dismissManualUpdateDialog,
-            onIgnore = viewModel::ignoreVersion,
-            onOpenUpdatePage = {
-                if (release.forceUpdate) {
-                    viewModel.clearManualUpdateDialogOnly()
-                } else {
-                    viewModel.dismissManualUpdateDialog()
-                }
+            downloadState = downloadState,
+            installState = installState,
+            downloadMirror = downloadMirror,
+            onSelectMirror = viewModel::setDownloadMirror,
+            onStartDownload = {
                 installNotice = null
                 viewModel.startDownload(release)
             },
+            onCancelDownload = viewModel::cancelDownload,
+            onInstall = handleInstall,
+            onInstallFallback = { apkPath ->
+                installNotice = null
+                viewModel.installApkWithSystemChooser(apkPath)
+            },
+            onDismiss = viewModel::dismissManualUpdateDialog,
+            onIgnore = viewModel::ignoreVersion,
+            onOpenBrowser = openExternal,
         )
     }
 }
@@ -437,9 +443,17 @@ private fun AvailableReleaseActions(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (activeDownloading.bytesPerSecond > 0L) {
+                    val rightParts = buildList {
+                        (activeDownloading.mirrorLabel ?: activeDownloading.mirror?.label)
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let(::add)
+                        if (activeDownloading.bytesPerSecond > 0L) {
+                            add("${formatBytes(activeDownloading.bytesPerSecond)}/s")
+                        }
+                    }
+                    if (rightParts.isNotEmpty()) {
                         Text(
-                            text = "${formatBytes(activeDownloading.bytesPerSecond)}/s",
+                            text = rightParts.joinToString("  "),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

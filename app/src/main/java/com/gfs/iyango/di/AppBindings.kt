@@ -13,6 +13,7 @@ import com.gfs.iyango.core.domain.AiVoiceNetworkPort
 import com.gfs.iyango.core.domain.ApkInstallPort
 import com.gfs.iyango.core.domain.AppIconPort
 import com.gfs.iyango.core.domain.AppSettingsPort
+import com.gfs.iyango.core.domain.AppUpdateNotificationPort
 import com.gfs.iyango.core.domain.AppUpdatePort
 import com.gfs.iyango.core.domain.AutoSilentCoordinatorPort
 import com.gfs.iyango.core.domain.AutoSilentPlatformPort
@@ -72,6 +73,7 @@ import com.gfs.iyango.platform.android.AndroidAiCredentialStore
 import com.gfs.iyango.platform.android.AndroidAiUsageStore
 import com.gfs.iyango.platform.android.AndroidApkInstaller
 import com.gfs.iyango.platform.android.AndroidAppIconManager
+import com.gfs.iyango.platform.android.AndroidAppUpdateNotificationPlatform
 import com.gfs.iyango.platform.android.AndroidAutoSilentPlatform
 import com.gfs.iyango.platform.android.AndroidBiometricPromptManager
 import com.gfs.iyango.platform.android.AndroidCalendarPlatform
@@ -360,6 +362,13 @@ abstract class AppBindings {
     @Binds
     @Singleton
     abstract fun bindAppUpdatePort(impl: HttpAppUpdateRepository): AppUpdatePort
+
+    /** 应用更新后台下载通知端口。 */
+    @Binds
+    @Singleton
+    abstract fun bindAppUpdateNotificationPort(
+        impl: AndroidAppUpdateNotificationPlatform,
+    ): AppUpdateNotificationPort
 
     /** 更新后首次打开全屏更新页端口（离线内置 + 安装前缓存 + 远端 Tag 兜底）。 */
     @Binds

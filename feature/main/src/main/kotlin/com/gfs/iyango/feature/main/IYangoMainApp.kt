@@ -79,8 +79,8 @@ import com.gfs.iyango.core.designsystem.theme.LocalBrand
 import com.gfs.iyango.core.domain.PrivacyLockScope
 import com.gfs.iyango.core.domain.ThemeSettings
 import com.gfs.iyango.core.model.NavigationLayout
-import com.gfs.iyango.feature.main.about.AppUpdateDialog
 import com.gfs.iyango.feature.main.about.AppUpdateViewModel
+import com.gfs.iyango.feature.main.about.NewUpdateOverlayHost
 import com.gfs.iyango.feature.main.about.WhatsNewOverlayHost
 import com.gfs.iyango.feature.main.about.WhatsNewViewModel
 import com.gfs.iyango.feature.main.onboarding.OnboardingOverlayHost
@@ -125,7 +125,7 @@ private val SideNavigationWidth = 88.dp
 /** 外部入口可打开的次级页白名单（与 platform 层 LaunchIntents.ROUTES 非 Tab 部分保持一致）。 */
 private val ExternalRoutes = setOf(
     "timetable", "timetablecompare", "courses", "semester", "semestersummary", "importexport",
-    "display", "wallpaper", "reminder", "exams", "classroom", "aiassistant",
+    "display", "wallpaper", "reminder", "exams", "classroom", "aiassistant", "appupdate",
 )
 
 /**
@@ -181,6 +181,9 @@ fun IYangoMainApp(
     val activeConnection by schoolViewModel.activeConnection.collectAsStateWithLifecycle()
     val appUpdateViewModel: AppUpdateViewModel = hiltViewModel()
     val updatePromptRelease by appUpdateViewModel.promptRelease.collectAsStateWithLifecycle()
+    val updateDownloadState by appUpdateViewModel.downloadState.collectAsStateWithLifecycle()
+    val updateInstallState by appUpdateViewModel.installState.collectAsStateWithLifecycle()
+    val updateDownloadMirror by appUpdateViewModel.downloadMirror.collectAsStateWithLifecycle()
     val whatsNewViewModel: WhatsNewViewModel = hiltViewModel()
     val pendingWhatsNew by whatsNewViewModel.pendingRelease.collectAsStateWithLifecycle()
     var whatsNewExitProgress by remember { mutableFloatStateOf(0f) }
@@ -505,16 +508,18 @@ fun IYangoMainApp(
             }
             if (!hasLaunchOverlay) {
                 updatePromptRelease?.let { release ->
-                    AppUpdateDialog(
+                    NewUpdateOverlayHost(
                         release = release,
+                        downloadState = updateDownloadState,
+                        installState = updateInstallState,
+                        downloadMirror = updateDownloadMirror,
+                        onSelectMirror = appUpdateViewModel::setDownloadMirror,
+                        onStartDownload = { appUpdateViewModel.startDownload(release) },
+                        onCancelDownload = appUpdateViewModel::cancelDownload,
+                        onInstall = appUpdateViewModel::installApk,
+                        onInstallFallback = appUpdateViewModel::installApkWithSystemChooser,
                         onDismiss = appUpdateViewModel::dismissPrompt,
                         onIgnore = appUpdateViewModel::ignoreVersion,
-                        onOpenUpdatePage = {
-                            if (!release.forceUpdate) {
-                                appUpdateViewModel.dismissPrompt()
-                            }
-                            openRoute("appupdate")
-                        },
                     )
                 }
             }
