@@ -589,28 +589,70 @@ fun NewUpdateFullScreen(
                         }
                         val hasDownload = release.downloadUrl.isNotBlank()
                         val hasPage = release.pageUrl.isNotBlank()
-                        LiquidButton(
-                            onClick = {
-                                if (hasDownload) {
-                                    onStartDownload()
-                                } else if (hasPage) {
-                                    openExternal(release.pageUrl)
+                        val browserFallbackUrl = remember(release, downloadMirror) {
+                            when {
+                                release.downloadUrl.isBlank() -> release.pageUrl
+                                downloadMirror != UpdateDownloadMirror.DIRECT ->
+                                    downloadMirror.resolveUrl(release.downloadUrl)
+                                else ->
+                                    release.downloadMirrors.firstOrNull { it.isNotBlank() }
+                                        ?: UpdateDownloadMirror.GHPROXY.resolveUrl(release.downloadUrl)
+                            }
+                        }
+                        if (hasDownload && activeFailed != null && browserFallbackUrl.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                LiquidButton(
+                                    onClick = onStartDownload,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 50.dp),
+                                ) {
+                                    Text(
+                                        text = "重试下载",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
-                            },
-                            enabled = hasDownload || hasPage,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 50.dp),
-                        ) {
-                            Text(
-                                text = when {
-                                    hasDownload && activeFailed != null -> "重试下载"
-                                    hasDownload -> "立即更新"
-                                    else -> "前往下载页"
+                                LiquidOutlinedButton(
+                                    onClick = { openExternal(browserFallbackUrl) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 50.dp),
+                                ) {
+                                    Text(
+                                        text = "浏览器下载",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        } else {
+                            LiquidButton(
+                                onClick = {
+                                    if (hasDownload) {
+                                        onStartDownload()
+                                    } else if (hasPage) {
+                                        openExternal(release.pageUrl)
+                                    }
                                 },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                                enabled = hasDownload || hasPage,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp),
+                            ) {
+                                Text(
+                                    text = when {
+                                        hasDownload && activeFailed != null -> "重试下载"
+                                        hasDownload -> "立即更新"
+                                        else -> "前往下载页"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                         if (!release.forceUpdate) {
                             Row(

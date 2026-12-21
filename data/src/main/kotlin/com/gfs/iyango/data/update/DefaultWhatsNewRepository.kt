@@ -287,6 +287,7 @@ class DefaultWhatsNewRepository internal constructor(
 
         private val httpClient: OkHttpClient by lazy {
             sharedOkHttpClientBuilder()
+                .dns(UpdateDohDns.shared)
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(6, TimeUnit.SECONDS)
                 .followRedirects(true)

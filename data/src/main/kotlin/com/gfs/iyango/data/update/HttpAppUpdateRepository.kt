@@ -27,9 +27,11 @@ import java.io.RandomAccessFile
 import java.net.ConnectException
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.time.Clock
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -381,7 +383,7 @@ class HttpAppUpdateRepository internal constructor(
                 // 仅清理其他版本的残留安装包，保留当前版本分源 .part 以便同源断点续传。
                 cleanForeignCacheEntries(dir, targetPrefix = targetFile.name)
 
-                val ua = "iYango/$currentVersionName (Android)"
+                val ua = DOWNLOAD_USER_AGENT
                 val lastSuccessId = prefsProvider().getString(KEY_LAST_SUCCESS_MIRROR_ID, null)?.trim()
                 val orderedCandidates = if (httpProbe != null && initialCandidates.size > 1) {
                     raceDownloadCandidates(
@@ -391,12 +393,15 @@ class HttpAppUpdateRepository internal constructor(
                         preferredMirror = _downloadMirror.value,
                         lastSuccessMirrorId = lastSuccessId,
                         probe = httpProbe,
+                        totalTimeoutMs = PROBE_TOTAL_TIMEOUT_MS,
+                        graceAfterFirstOkMs = PROBE_GRACE_AFTER_FIRST_OK_MS,
                     )
                 } else {
                     prioritizeRememberedMirror(initialCandidates, lastSuccessId)
                 }
 
-                var lastError: Exception? = null
+                val attemptErrors = ArrayList<Exception>()
+                val attemptTraces = ArrayList<String>()
                 var succeeded = false
                 for ((index, candidate) in orderedCandidates.withIndex()) {
                     if (activeDownloadToken.get() != token) return@launch
@@ -538,7 +543,8 @@ class HttpAppUpdateRepository internal constructor(
                             ) {
                                 partFile.delete()
                             }
-                            lastError = error
+                            attemptErrors += error
+                            attemptTraces += "${candidate.label}(${extractHostForDiagnostic(candidate.url)}): ${describeDownloadErrorForDiagnostic(error)}"
                             val canRetrySame = sameMirrorAttempt + 1 < SAME_MIRROR_MAX_ATTEMPTS &&
                                 shouldRetrySameMirror(error, partFile, release.apkSizeBytes)
                             if (canRetrySame) {
@@ -552,7 +558,12 @@ class HttpAppUpdateRepository internal constructor(
                 }
 
                 if (!succeeded) {
-                    throw lastError ?: IOException("网络异常，下载失败")
+                    val primaryError = selectRepresentativeDownloadError(attemptErrors)
+                        ?: IOException("网络异常，下载失败")
+                    throw MultiMirrorDownloadException(
+                        primary = primaryError,
+                        traceSummary = attemptTraces.joinToString(" | "),
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 cleanPartFiles(dir)
@@ -561,10 +572,15 @@ class HttpAppUpdateRepository internal constructor(
                 }
                 throw cancelled
             } catch (error: Exception) {
-                val rawMsg = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.javaClass.simpleName
-                recordDiagnostic("FAILED", error.javaClass.simpleName, startedAt, rawMsg)
+                val unwrapped = (error as? MultiMirrorDownloadException)?.primary ?: error
+                val traceMsg = (error as? MultiMirrorDownloadException)?.traceSummary
+                    ?.takeIf { it.isNotBlank() }
+                val rawMsg = traceMsg
+                    ?: unwrapped.message?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: unwrapped.javaClass.simpleName
+                recordDiagnostic("FAILED", unwrapped.javaClass.simpleName, startedAt, rawMsg)
                 if (activeDownloadToken.get() == token) {
-                    val userMsg = formatUserFacingNetworkError(error, isDownload = true)
+                    val userMsg = formatUserFacingNetworkError(unwrapped, isDownload = true)
                     _downloadState.value = AppUpdateDownloadState.Failed(
                         versionKey = versionKey,
                         message = userMsg,
@@ -788,13 +804,16 @@ class HttpAppUpdateRepository internal constructor(
         const val SPEED_WINDOW_NANOS = 400_000_000L
         const val STALL_TIMEOUT_NANOS = 12_000_000_000L
         const val STALL_CHECK_INTERVAL_MS = 2_000L
-        const val PROBE_TOTAL_TIMEOUT_MS = 3_000L
+        const val PROBE_TOTAL_TIMEOUT_MS = 3_500L
         const val PROBE_GRACE_AFTER_FIRST_OK_MS = 350L
         const val SAME_MIRROR_MAX_ATTEMPTS = 2
+        const val DOWNLOAD_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private val APK_CODE_NAME_REGEX = Regex("^iyango-code_(\\d+)\\.apk$")
 
         private val httpClient: OkHttpClient by lazy {
             sharedOkHttpClientBuilder()
+                .dns(UpdateDohDns.shared)
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
                 .followRedirects(true)
@@ -804,9 +823,10 @@ class HttpAppUpdateRepository internal constructor(
 
         private val probeClient: OkHttpClient by lazy {
             sharedOkHttpClientBuilder()
+                .dns(UpdateDohDns.shared)
                 .connectTimeout(3, TimeUnit.SECONDS)
                 .readTimeout(3, TimeUnit.SECONDS)
-                .callTimeout(3, TimeUnit.SECONDS)
+                .callTimeout(3_500, TimeUnit.MILLISECONDS)
                 .followRedirects(true)
                 .followSslRedirects(false)
                 .build()
@@ -814,6 +834,7 @@ class HttpAppUpdateRepository internal constructor(
 
         private val downloadClient: OkHttpClient by lazy {
             sharedOkHttpClientBuilder()
+                .dns(UpdateDohDns.shared)
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
                 .followRedirects(true)
@@ -823,6 +844,7 @@ class HttpAppUpdateRepository internal constructor(
 
         private val http1DownloadClient: OkHttpClient by lazy {
             sharedOkHttpClientBuilder()
+                .dns(UpdateDohDns.shared)
                 .protocols(listOf(Protocol.HTTP_1_1))
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
@@ -962,11 +984,15 @@ class HttpAppUpdateRepository internal constructor(
             expectedSizeBytes: Long,
         ): DownloadProbeResult = withContext(Dispatchers.IO) {
             val startedNanos = System.nanoTime()
+            // 使用 `Range: bytes=0-3` 端到端校验 302 跳转、MIME 与 ZIP 魔数 (50 4B 03 04)，
+            // 直接拦截返回 200 HTML 拦截页/WAF 页的失效镜像，并在读完 4 字节后立即取消连接避免流量浪费。
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=0-3")
                 .header("User-Agent", userAgent)
-                .head()
+                .get()
                 .build()
             try {
                 suspendCancellableCoroutine { continuation ->
@@ -982,17 +1008,38 @@ class HttpAppUpdateRepository internal constructor(
                         override fun onResponse(call: Call, response: Response) {
                             response.use { res ->
                                 val elapsedMs = ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(1L)
-                                val contentType = res.header("Content-Type").orEmpty().lowercase()
-                                val contentLength = res.header("Content-Length")?.trim()?.toLongOrNull() ?: -1L
-                                val isHtml = contentType.startsWith("text/html")
-                                val sizeMismatch = expectedSizeBytes > 0L && contentLength > 0L && contentLength != expectedSizeBytes
-                                val ok = res.isSuccessful && !isHtml && !sizeMismatch
+                                val contentType = res.header("Content-Type").orEmpty()
+                                val totalLength = if (res.code == 206) {
+                                    parseContentRangeTotal(res.header("Content-Range")) ?: -1L
+                                } else {
+                                    res.header("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+                                }
+                                val disallowedType = isDisallowedApkContentType(contentType)
+                                val sizeMismatch = expectedSizeBytes > 0L && totalLength > 0L && totalLength != expectedSizeBytes
+                                val magicOk = if (res.isSuccessful && !disallowedType && !sizeMismatch) {
+                                    runCatching {
+                                        val head = ByteArray(4)
+                                        var offset = 0
+                                        res.body.byteStream().use { input ->
+                                            while (offset < 4) {
+                                                val read = input.read(head, offset, 4 - offset)
+                                                if (read <= 0) break
+                                                offset += read
+                                            }
+                                        }
+                                        isApkMagicBytes(head, offset)
+                                    }.getOrDefault(false)
+                                } else {
+                                    false
+                                }
+                                call.cancel()
+                                val ok = res.isSuccessful && !disallowedType && !sizeMismatch && magicOk
                                 if (continuation.isActive) {
                                     continuation.resume(
                                         DownloadProbeResult(
                                             ok = ok,
                                             latencyMs = if (ok) elapsedMs else Long.MAX_VALUE,
-                                            contentLength = contentLength,
+                                            contentLength = totalLength,
                                         ),
                                     )
                                 }
@@ -1048,6 +1095,7 @@ class HttpAppUpdateRepository internal constructor(
             val requestBuilder = Request.Builder()
                 .url(url)
                 .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
                 .header("User-Agent", userAgent)
                 .get()
             if (resumeOffset > 0L) {
@@ -1098,6 +1146,19 @@ class HttpAppUpdateRepository internal constructor(
                                     }
                                     return
                                 }
+                                val contentType = res.header("Content-Type").orEmpty()
+                                if (isDisallowedApkContentType(contentType)) {
+                                    call.cancel()
+                                    if (continuation.isActive) {
+                                        continuation.resumeWithException(
+                                            InvalidApkPayloadException(
+                                                message = "下载文件无效，请切换下载源重试",
+                                                diagnosticDetail = "HTTP ${res.code} non-apk Content-Type=${contentType.ifBlank { "empty" }}",
+                                            ),
+                                        )
+                                    }
+                                    return
+                                }
                                 try {
                                     destFile.parentFile?.mkdirs()
                                     val body = res.body
@@ -1112,6 +1173,9 @@ class HttpAppUpdateRepository internal constructor(
                                         bodyLength
                                     }
                                     val buffer = ByteArray(16 * 1024)
+                                    val firstFour = ByteArray(4)
+                                    var firstFourLen = 0
+                                    var magicChecked = isPartial
                                     var downloadedBytes = baseBytes
                                     var windowStartNanos = System.nanoTime()
                                     var windowBytes = 0L
@@ -1122,6 +1186,22 @@ class HttpAppUpdateRepository internal constructor(
                                                 val read = input.read(buffer)
                                                 if (read <= 0) break
                                                 lastActivityNanos.set(System.nanoTime())
+                                                if (!magicChecked) {
+                                                    val copyLen = minOf(read, 4 - firstFourLen)
+                                                    System.arraycopy(buffer, 0, firstFour, firstFourLen, copyLen)
+                                                    firstFourLen += copyLen
+                                                    if (firstFourLen >= 4) {
+                                                        magicChecked = true
+                                                        if (!isApkMagicBytes(firstFour, firstFourLen)) {
+                                                            val magicHex = firstFour.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                                                            call.cancel()
+                                                            throw InvalidApkPayloadException(
+                                                                message = "下载文件无效，请切换下载源重试",
+                                                                diagnosticDetail = "HTTP ${res.code} ct=${contentType.ifBlank { "unknown" }} magic=$magicHex",
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 output.write(buffer, 0, read)
                                                 downloadedBytes += read
                                                 windowBytes += read
@@ -1141,6 +1221,9 @@ class HttpAppUpdateRepository internal constructor(
                                         continuation.resume(Unit)
                                     }
                                 } catch (error: Exception) {
+                                    if (error is InvalidApkPayloadException) {
+                                        destFile.delete()
+                                    }
                                     if (continuation.isActive) {
                                         val resolved = if (stalled.get()) {
                                             StallTimeoutException("下载速度长时间归零，自动切换下载源")
@@ -1162,8 +1245,56 @@ class HttpAppUpdateRepository internal constructor(
 }
 
 private class RangeNotSatisfiableException : IOException("HTTP 416")
-private class InvalidApkPayloadException(message: String) : IOException(message)
+private class InvalidApkPayloadException(
+    message: String,
+    val diagnosticDetail: String? = null,
+) : IOException(message)
+
 private class StallTimeoutException(message: String) : IOException(message)
+
+private class MultiMirrorDownloadException(
+    val primary: Exception,
+    val traceSummary: String,
+) : IOException(primary.message, primary)
+
+private val DISALLOWED_APK_MIME_PREFIXES = listOf(
+    "text/html",
+    "text/plain",
+    "text/xml",
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+)
+
+internal fun isDisallowedApkContentType(contentType: String?): Boolean {
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (mime.isEmpty()) return false
+    return DISALLOWED_APK_MIME_PREFIXES.any { mime.startsWith(it) }
+}
+
+internal fun isApkMagicBytes(bytes: ByteArray, length: Int = bytes.size): Boolean =
+    length >= 4 &&
+        bytes.size >= 4 &&
+        bytes[0] == 0x50.toByte() &&
+        bytes[1] == 0x4B.toByte() &&
+        bytes[2] == 0x03.toByte() &&
+        bytes[3] == 0x04.toByte()
+
+internal fun selectRepresentativeDownloadError(errors: List<Exception>): Exception? {
+    if (errors.isEmpty()) return null
+    return errors.firstOrNull { it !is InvalidApkPayloadException } ?: errors.first()
+}
+
+private fun extractHostForDiagnostic(url: String): String =
+    runCatching { URI(url).host.orEmpty() }.getOrDefault("").ifBlank { "unknown" }
+
+private fun describeDownloadErrorForDiagnostic(error: Throwable): String {
+    if (error is InvalidApkPayloadException && !error.diagnosticDetail.isNullOrBlank()) {
+        return error.diagnosticDetail
+    }
+    val msg = error.message?.trim().orEmpty()
+    return if (msg.isNotEmpty()) "${error.javaClass.simpleName}($msg)" else error.javaClass.simpleName
+}
 
 internal fun prioritizeRememberedMirror(
     candidates: List<UpdateDownloadCandidate>,

@@ -44,8 +44,8 @@ enum class UpdateDownloadMirror(
         if (!isGitHubAsset) return trimmed
         return when (this) {
             DIRECT -> trimmed
-            GHPROXY -> "https://gh-proxy.com/$trimmed"
-            GHFAST -> "https://ghfast.top/$trimmed"
+            GHPROXY -> "https://wget.la/$trimmed"
+            GHFAST -> "https://cdn.gh-proxy.org/$trimmed"
         }
     }
 

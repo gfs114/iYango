@@ -46,9 +46,9 @@ private data class BuiltinProxyMirror(
 )
 
 private val EXTENDED_GITHUB_PROXIES = listOf(
-    BuiltinProxyMirror(id = "ghproxy_cdn", label = "镜像 CDN", prefix = "https://cdn.gh-proxy.org/"),
-    BuiltinProxyMirror(id = "ghproxy_hk", label = "镜像 HK", prefix = "https://hk.gh-proxy.org/"),
-    BuiltinProxyMirror(id = "ghproxy_org", label = "镜像 3", prefix = "https://gh-proxy.org/"),
+    BuiltinProxyMirror(id = "ghproxy_yylx", label = "镜像 3", prefix = "https://git.yylx.win/"),
+    BuiltinProxyMirror(id = "ghproxy_tvv", label = "镜像 4", prefix = "https://tvv.tw/"),
+    BuiltinProxyMirror(id = "ghproxy_org", label = "镜像 5", prefix = "https://gh-proxy.org/"),
 )
 
 private const val MAX_REMOTE_DOWNLOAD_MIRRORS = 10
@@ -115,50 +115,57 @@ internal object AppUpdateManifestParser {
             url = UpdateDownloadMirror.GHPROXY.resolveUrl(manifestRaw),
             format = UpdateCandidateFormat.JSON,
         )
-        val cdnManifest = UpdateFetchCandidate(
-            url = "https://cdn.gh-proxy.org/$manifestRaw",
-            format = UpdateCandidateFormat.JSON,
-        )
         val ghFastManifest = UpdateFetchCandidate(
             url = UpdateDownloadMirror.GHFAST.resolveUrl(manifestRaw),
             format = UpdateCandidateFormat.JSON,
         )
-        val ghFastLatestJson = UpdateFetchCandidate(
-            url = "https://ghfast.top/https://github.com/${repo.owner}/${repo.repo}/releases/latest",
+        val yylxManifest = UpdateFetchCandidate(
+            url = "https://git.yylx.win/$manifestRaw",
+            format = UpdateCandidateFormat.JSON,
+        )
+        val tvvManifest = UpdateFetchCandidate(
+            url = "https://tvv.tw/$manifestRaw",
             format = UpdateCandidateFormat.JSON,
         )
         val ghProxyAtom = UpdateFetchCandidate(
-            url = "https://gh-proxy.com/https://github.com/${repo.owner}/${repo.repo}/releases.atom",
+            url = UpdateDownloadMirror.GHPROXY.resolveUrl("https://github.com/${repo.owner}/${repo.repo}/releases.atom"),
+            format = UpdateCandidateFormat.ATOM,
+        )
+        val ghFastAtom = UpdateFetchCandidate(
+            url = UpdateDownloadMirror.GHFAST.resolveUrl("https://github.com/${repo.owner}/${repo.repo}/releases.atom"),
             format = UpdateCandidateFormat.ATOM,
         )
         return when (mirror) {
             UpdateDownloadMirror.DIRECT -> listOf(
                 directApi,
-                cdnManifest,
                 ghProxyManifest,
                 ghFastManifest,
+                yylxManifest,
+                tvvManifest,
                 ghProxyAtom,
-                ghFastLatestJson,
+                ghFastAtom,
             )
 
             UpdateDownloadMirror.GHPROXY -> listOf(
-                cdnManifest,
                 ghProxyManifest,
                 ghFastManifest,
+                yylxManifest,
+                tvvManifest,
                 ghProxyAtom,
-                ghFastLatestJson,
+                ghFastAtom,
                 directApi,
             )
 
             UpdateDownloadMirror.GHFAST -> listOf(
-                cdnManifest,
                 ghFastManifest,
                 ghProxyManifest,
-                ghFastLatestJson,
+                yylxManifest,
+                tvvManifest,
+                ghFastAtom,
                 ghProxyAtom,
                 directApi,
             )
-        }
+        }.distinctBy { it.url }
     }
 
     /**
@@ -241,11 +248,11 @@ internal object AppUpdateManifestParser {
     private fun extractMirrorDisplayLabel(url: String, fallbackIndex: Int): String {
         val host = runCatching { URI(url).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
         return when {
-            host == "cdn.gh-proxy.org" -> "镜像 CDN"
-            host == "hk.gh-proxy.org" -> "镜像 HK"
-            host == "gh-proxy.org" -> "镜像 3"
-            host == "gh-proxy.com" -> "镜像 1"
-            host == "ghfast.top" -> "镜像 2"
+            host == "wget.la" -> "镜像 1"
+            host == "cdn.gh-proxy.org" -> "镜像 2"
+            host == "git.yylx.win" -> "镜像 3"
+            host == "tvv.tw" -> "镜像 4"
+            host == "gh-proxy.org" || host == "gh-proxy.com" || host == "hk.gh-proxy.org" || host == "edgeone.gh-proxy.org" -> "镜像 5"
             host == "github.com" || host.endsWith(".githubusercontent.com") -> "直连 GitHub"
             host.isNotBlank() -> "云端镜像 $fallbackIndex"
             else -> "云端镜像"
@@ -259,14 +266,19 @@ internal object AppUpdateManifestParser {
         val listUrl = deriveReleasesListUrl(endpoint) ?: return emptyList()
         val directList = UpdateFetchCandidate(listUrl, UpdateCandidateFormat.JSON)
         val repo = extractGitHubRepo(endpoint) ?: return listOf(directList)
+        val atomRaw = "https://github.com/${repo.owner}/${repo.repo}/releases.atom"
         val ghProxyAtom = UpdateFetchCandidate(
-            url = "https://gh-proxy.com/https://github.com/${repo.owner}/${repo.repo}/releases.atom",
+            url = UpdateDownloadMirror.GHPROXY.resolveUrl(atomRaw),
             format = UpdateCandidateFormat.ATOM,
         )
-        return if (mirror == UpdateDownloadMirror.DIRECT) {
-            listOf(directList, ghProxyAtom)
-        } else {
-            listOf(ghProxyAtom, directList)
+        val ghFastAtom = UpdateFetchCandidate(
+            url = UpdateDownloadMirror.GHFAST.resolveUrl(atomRaw),
+            format = UpdateCandidateFormat.ATOM,
+        )
+        return when (mirror) {
+            UpdateDownloadMirror.DIRECT -> listOf(directList, ghProxyAtom, ghFastAtom)
+            UpdateDownloadMirror.GHPROXY -> listOf(ghProxyAtom, ghFastAtom, directList)
+            UpdateDownloadMirror.GHFAST -> listOf(ghFastAtom, ghProxyAtom, directList)
         }
     }
 
@@ -299,17 +311,23 @@ internal object AppUpdateManifestParser {
             url = UpdateDownloadMirror.GHFAST.resolveUrl(manifestRaw),
             format = UpdateCandidateFormat.JSON,
         )
+        val yylxManifest = UpdateFetchCandidate(
+            url = "https://git.yylx.win/$manifestRaw",
+            format = UpdateCandidateFormat.JSON,
+        )
         return when (mirror) {
             UpdateDownloadMirror.DIRECT -> listOf(
                 directManifest,
                 directTagApi,
                 ghProxyManifest,
                 ghFastManifest,
+                yylxManifest,
             )
 
             UpdateDownloadMirror.GHPROXY -> listOf(
                 ghProxyManifest,
                 ghFastManifest,
+                yylxManifest,
                 directManifest,
                 directTagApi,
             )
@@ -317,6 +335,7 @@ internal object AppUpdateManifestParser {
             UpdateDownloadMirror.GHFAST -> listOf(
                 ghFastManifest,
                 ghProxyManifest,
+                yylxManifest,
                 directManifest,
                 directTagApi,
             )

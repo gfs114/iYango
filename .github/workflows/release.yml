@@ -347,10 +347,11 @@ jobs:
               else:
                   extra_mirrors.append(entry)
           default_mirrors = [
+              f"https://wget.la/{raw_apk_url}",
               f"https://cdn.gh-proxy.org/{raw_apk_url}",
-              f"https://hk.gh-proxy.org/{raw_apk_url}",
+              f"https://git.yylx.win/{raw_apk_url}",
+              f"https://tvv.tw/{raw_apk_url}",
               f"https://gh-proxy.org/{raw_apk_url}",
-              f"https://gh-proxy.com/{raw_apk_url}",
           ]
           download_mirrors = list(dict.fromkeys([*extra_mirrors, *default_mirrors]))
           manifest_obj = {
